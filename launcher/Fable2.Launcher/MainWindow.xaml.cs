@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     private string? _executableDirectory;
     private bool _loading = true;
     private bool _gameReady;
+    private CancellationTokenSource? _verification;
+    private bool _closed;
     private readonly bool _extractForBuild = Array.Exists(Environment.GetCommandLineArgs(),
         arg => string.Equals(arg, "--extract-for-build", StringComparison.OrdinalIgnoreCase));
 
@@ -51,15 +53,23 @@ public partial class MainWindow : Window
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         PreviewMouseDown += MainWindow_PreviewMouseDown;
         SetDefaults();
-        DetectGameDirectory();
         _loading = false;
         RefreshSummary();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _verification?.Cancel();
+        };
         if (_extractForBuild)
         {
             // A first-time build has no native executable yet. Present the ISO
             // picker immediately, then exit back to build.cmd after extraction.
             Loaded += (_, _) => Dispatcher.BeginInvoke(
                 new Action(() => ExtractClicked(this, new RoutedEventArgs())));
+        }
+        else
+        {
+            Loaded += async (_, _) => await SetGameDirectoryAsync(AppContext.BaseDirectory);
         }
     }
 
@@ -81,35 +91,101 @@ public partial class MainWindow : Window
         VsyncCheck.IsChecked = true;
     }
 
-    private void DetectGameDirectory()
+    private async Task SetGameDirectoryAsync(string directory)
     {
-        // The launcher and native executable ship together; ISO extraction uses
-        // this exact directory. Saved paths and folder picking are not supported.
-        SetGameDirectory(AppContext.BaseDirectory);
-    }
-
-    private void SetGameDirectory(string directory)
-    {
+        // The launcher and native executable ship together.
         _gameDirectory = Path.GetFullPath(directory);
         _executableDirectory = _gameDirectory;
         GamePathText.Text = _gameDirectory;
+        _gameReady = false;
+        LaunchButton.IsEnabled = false;
         try
         {
             LoadConfiguration();
-            GameCompatibility compatibility = GameCompatibilityInspector.Inspect(_gameDirectory);
-            GameLaunchPlanner.Create(_executableDirectory, _gameDirectory, compatibility);
-            _gameReady = true;
-            LaunchButton.IsEnabled = !_extracting;
-            StatusText.Text = compatibility.Message;
-            ConfigStateText.Text = compatibility.Label;
+            await VerifyInstallationAsync();
         }
         catch (Exception exception)
         {
-            _gameReady = false;
-            LaunchButton.IsEnabled = false;
             StatusText.Text = exception.Message;
             ConfigStateText.Text = "Not ready to launch";
         }
+    }
+
+    private async Task<GameLaunchPlan?> VerifyInstallationAsync()
+    {
+        if (_verification is not null || _extracting || _closed ||
+            _gameDirectory is null || _executableDirectory is null) return null;
+
+        string directory = _gameDirectory;
+        string executableDirectory = _executableDirectory;
+        using var cancellation = new CancellationTokenSource();
+        _verification = cancellation;
+        _gameReady = false;
+        LaunchButton.IsEnabled = false;
+        ExtractButton.IsEnabled = false;
+        AdvancedOptionsButton.IsEnabled = false;
+        SaveButton.IsEnabled = false;
+        VerifyButton.Content = "Cancel verification";
+        StatusText.Text = "Verifying default.xex SHA-256… 0%";
+        ConfigStateText.Text = "Verifying game";
+        var progress = new Progress<int>(percent =>
+        {
+            if (!_closed && ReferenceEquals(_verification, cancellation) &&
+                !cancellation.IsCancellationRequested)
+                StatusText.Text = $"Verifying default.xex SHA-256… {percent}%";
+        });
+        try
+        {
+            GameCompatibility compatibility = await GameCompatibilityInspector.InspectAsync(
+                directory, progress, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (_closed) return null;
+            GameLaunchPlan plan = GameLaunchPlanner.Create(executableDirectory, directory, compatibility);
+            _gameReady = true;
+            StatusText.Text = compatibility.Message;
+            ConfigStateText.Text = compatibility.Label;
+            return plan;
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_closed)
+            {
+                StatusText.Text = "Verification cancelled. Verify game files to retry.";
+                ConfigStateText.Text = "Verification cancelled";
+            }
+            return null;
+        }
+        catch (Exception exception)
+        {
+            if (!_closed)
+            {
+                StatusText.Text = exception.Message;
+                ConfigStateText.Text = "Not ready to launch";
+            }
+            return null;
+        }
+        finally
+        {
+            _verification = null;
+            if (!_closed)
+            {
+                LaunchButton.IsEnabled = _gameReady && !_extracting;
+                ExtractButton.IsEnabled = !_extracting;
+                AdvancedOptionsButton.IsEnabled = true;
+                SaveButton.IsEnabled = true;
+                VerifyButton.Content = "Verify game files";
+            }
+        }
+    }
+
+    private async void VerifyClicked(object sender, RoutedEventArgs e)
+    {
+        if (_verification is not null)
+        {
+            _verification.Cancel();
+            return;
+        }
+        await VerifyInstallationAsync();
     }
 
     private void LoadConfiguration()
@@ -242,15 +318,16 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void LaunchGame()
+    private async Task LaunchGameAsync()
     {
-        if (_extracting) return;
+        if (_extracting || _verification is not null || _closed) return;
         if (_gameDirectory is null || _executableDirectory is null) return;
 
         try
         {
-            var plan = GameLaunchPlanner.Create(_executableDirectory, _gameDirectory,
-                GameCompatibilityInspector.Inspect(_gameDirectory));
+            // Re-hash the actual XEX on every launch; readiness is not a cache.
+            GameLaunchPlan? plan = await VerifyInstallationAsync();
+            if (plan is null || _closed || _extracting || _verification is not null) return;
             if (!SaveConfiguration()) return;
             var startInfo = new ProcessStartInfo
             {
@@ -456,7 +533,7 @@ public partial class MainWindow : Window
 
     private void ExtractClicked(object sender, RoutedEventArgs e)
     {
-        if (_extracting) return;
+        if (_extracting || _verification is not null) return;
 
         var isoDialog = new OpenFileDialog
         {
@@ -477,7 +554,9 @@ public partial class MainWindow : Window
         string outDir = _gameDirectory ?? AppContext.BaseDirectory;
 
         _extracting = true;
+        _gameReady = false;
         _stopRequested = false;
+        VerifyButton.IsEnabled = false;
         ExtractButton.IsEnabled = false;
         LaunchButton.IsEnabled = false;
         StopButton.IsEnabled = true;
@@ -591,7 +670,8 @@ public partial class MainWindow : Window
                 _extracting = false;
                 _stopRequested = false;
                 ExtractButton.IsEnabled = true;
-                LaunchButton.IsEnabled = _gameReady;
+                VerifyButton.IsEnabled = true;
+                LaunchButton.IsEnabled = false;
                 if (cancelled)
                 {
                     ExtractionOverlay.Visibility = Visibility.Collapsed;
@@ -616,13 +696,14 @@ public partial class MainWindow : Window
                 ExtractionStatusText.Visibility = Visibility.Visible;
                 ExtractionStatusText.Text =
                     $"Extracted {files:N0} files ({DiscExtraction.FormatSize(bytes)}) from {Path.GetFileName(isoPath)}.";
-                // SetGameDirectory reports readiness (including whether fable_2.exe
-                // is staged) in the status line and configuration badge.
-                SetGameDirectory(outDir);
+                // Build extraction already passed its strict XEX hash gate.
                 if (_extractForBuild)
                     Application.Current.Shutdown(0);
                 else
+                {
                     HideOverlayAfter(900);
+                    _ = SetGameDirectoryAsync(outDir);
+                }
             });
         });
     }
@@ -748,7 +829,7 @@ public partial class MainWindow : Window
     }
 
     private void SaveClicked(object sender, RoutedEventArgs e) => SaveConfiguration();
-    private void LaunchClicked(object sender, RoutedEventArgs e) => LaunchGame();
+    private async void LaunchClicked(object sender, RoutedEventArgs e) => await LaunchGameAsync();
 
     // ---- Advanced Options page ----
 
