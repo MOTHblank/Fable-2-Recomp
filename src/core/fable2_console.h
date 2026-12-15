@@ -611,6 +611,26 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
       const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
       out("photo", state.active ? "camera-only freeze active" :
                    state.generation ? "freeze requested" : "off");
+    } else if ((mode == "pose" && W.size() == 8) || (mode == "reset" && W.size() == 2)) {
+      pm::Adjustment a{};
+      bool valid = true;
+      if (mode == "pose") {
+        float* fields[] = {&a.right, &a.forward, &a.up, &a.yaw, &a.pitch, &a.roll};
+        for (size_t i = 0; i < 6; ++i) {
+          double v = 0;
+          if (!parse_f(W[i + 2], v) || !std::isfinite(v) || std::abs(v) > 180.0) {
+            valid = false;
+            break;
+          }
+          *fields[i] = static_cast<float>(v);
+        }
+      }
+      if (!valid || !pm::Valid(a))
+        out("photo", "invalid pose: translation +/-100 metres, angles +/-180 degrees", true);
+      else if (!pm::Freeze().SetPose(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now(), a))
+        out("photo", "request photo freeze first", true);
+      else
+        out("photo", "relative camera pose requested");
     } else if (mode == "freeze" && W.size() <= 3) {
       int64_t seconds = 10;
       if ((W.size() == 3 && !parse_i(W[2], seconds)) || seconds < 1 || seconds > 30) {
@@ -624,7 +644,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze [1..30 seconds] | photo off | photo status", true);
+      out("photo", "usage: photo freeze [1..30 seconds] | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo reset | photo off | photo status", true);
     }
     return true;
   }

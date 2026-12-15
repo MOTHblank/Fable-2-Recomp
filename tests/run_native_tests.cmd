@@ -34,4 +34,6 @@ clang++ -std=c++23 "%~dp0native\test_shadow_receiver.cpp" -o "%OUT%\shadow-recei
 "%OUT%\shadow-receiver.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_photo_freeze_session.cpp" -o "%OUT%\photo-freeze.exe" || exit /b 1
 "%OUT%\photo-freeze.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_photo_camera_math.cpp" -o "%OUT%\photo-camera.exe" || exit /b 1
+"%OUT%\photo-camera.exe" || exit /b 1
 exit /b 0

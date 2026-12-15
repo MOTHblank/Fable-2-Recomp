@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include "photo_camera_math.h"
 
 namespace fable2::photomode {
 class FreezeSession {
@@ -14,12 +15,24 @@ class FreezeSession {
     Clock::time_point deadline{};
     uint32_t world = 0;
     bool active = false;
+    bool pose_enabled = false;
+    Adjustment adjustment{};
   };
 
   bool Start(uint64_t epoch, Clock::time_point now, int seconds) {
     if (!epoch || seconds < 1 || seconds > 30) return false;
     std::lock_guard<std::mutex> lock(mu_);
     request_ = {++generation_, epoch, now + std::chrono::seconds(seconds), 0, false};
+    return true;
+  }
+
+  bool SetPose(uint64_t epoch, Clock::time_point now, const Adjustment& a) {
+    if (!Valid(a)) return false;
+    std::lock_guard<std::mutex> lock(mu_);
+    Expire(epoch, now);
+    if (!request_.generation) return false;
+    request_.pose_enabled = true;
+    request_.adjustment = a;
     return true;
   }
 
