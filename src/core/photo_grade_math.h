@@ -6,7 +6,7 @@
 namespace fable2::photomode {
 struct Grade {
   unsigned preset=0;
-  float strength=1, exposure=1, saturation=1, contrast=1, gamma=1, warmth=0, tint=0;
+  float strength=1, exposure=1, saturation=1, contrast=1, gamma=1, warmth=0, tint=0, brightness=1;
 };
 struct Filter {
   const char* name;
@@ -44,7 +44,7 @@ inline constexpr std::array<Filter,21> kFilters{{
 inline bool ValidGrade(const Grade& g) {
   const auto bounded=[](float v,float lo,float hi){return std::isfinite(v)&&v>=lo&&v<=hi;};
   return g.preset<kFilters.size() && bounded(g.strength,0,1) && bounded(g.exposure,0.25f,4) &&
-      bounded(g.saturation,0,2) && bounded(g.contrast,0.25f,2) && bounded(g.gamma,0.25f,3) && bounded(g.warmth,-1,1) && bounded(g.tint,-1,1);
+      bounded(g.saturation,0,2) && bounded(g.contrast,0.25f,2) && bounded(g.gamma,0.25f,3) && bounded(g.warmth,-1,1) && bounded(g.tint,-1,1) && bounded(g.brightness,0.4f,2.5f);
 }
 struct GradeMatrix {
   bool enabled=false;
@@ -64,6 +64,9 @@ inline GradeMatrix BuildGrade(const Grade& g) {
   constexpr float luma[3]={0.2126f,0.7152f,0.0722f};
   out.contrast=mix(1,f.contrast)*g.contrast;
   out.gamma=mix(1,f.gamma)*g.gamma;
+  // Upstream brightness is a midtone lift, not an exposure multiplier.
+  // Preserve existing gamma behavior exactly for the neutral default.
+  if (g.brightness!=1) out.gamma=std::clamp(out.gamma/g.brightness,0.2f,5.0f);
   for (unsigned i=0;i<3;++i)
     for(unsigned j=0;j<3;++j)
       out.rows[i][j]=exp*wb[i]*((1-tone)*((1-sat)*luma[j]+(i==j?sat:0))+tone*f.tint[i]*luma[j]);
@@ -73,7 +76,7 @@ inline GradeMatrix BuildGrade(const Grade& g) {
     out.fade[i]=f.fade[i];
   }
   out.fade[3]=f.fade_amount*g.strength;
-  out.enabled=(g.preset!=0&&g.strength!=0)||g.exposure!=1||g.saturation!=1||g.contrast!=1||g.gamma!=1||g.warmth!=0||g.tint!=0;
+  out.enabled=(g.preset!=0&&g.strength!=0)||g.exposure!=1||g.saturation!=1||g.contrast!=1||g.gamma!=1||g.warmth!=0||g.tint!=0||g.brightness!=1;
   return out;
 }
 } // namespace fable2::photomode

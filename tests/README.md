@@ -180,3 +180,13 @@ world/memory identity after the first call. Optional cinema bars (1.85, 2.35,
 2.39) are independent of composition guides and drawn only as host UI, not
 baked into screenshots. The SDK-independent preview test checks these math
 contracts; actual guest and overlay behavior still requires Windows testing.
+
+Photo shortcut: opt in via [photo_mode] gamepad_toggle = "L3 + R3" (or
+Guide, Off, or another pair of L3/R3/LB/RB). Guide requires the SDK
+ guide_button cvar. The host pad is the SDK's merged user-0 stream, including
+keyboard emulation; this is not physical-controller-only. Record shortcut in
+the photo menu or use `photo shortcut record`; release controls first and hold
+the desired chord for 350 ms within 8 seconds. Runtime changes are not written
+to TOML; edit the file for persistence. Existing F8 opt-in is independent.
+Brightness (0.4–2.5) adjusts midtones separately from exposure; optional last
+argument to `photo grade ... [tint [brightness]]`. Old commands stay valid.

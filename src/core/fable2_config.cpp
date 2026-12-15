@@ -283,6 +283,11 @@ prefer_performance_cores = false
 # false = experimental reliance on GPU memory write tracking, including physical
 # allocation invalidation. Default: true, preserving existing behavior.
 refresh_gpu_memory_each_frame = true
+
+[photo_mode]
+# Opt-in host pad shortcut: Off, Guide, or two of L3/R3/LB/RB joined by +.
+# Guide requires the SDK guide_button cvar. Runtime recording is session-only.
+gamepad_toggle = "Off"
 )TOML_EOF";
 
 std::string_view TypeName(toml::node_type t) {
@@ -347,8 +352,8 @@ bool Load(const std::filesystem::path& path) {
 
   // Warn about unknown top-level sections (usually a typo or a file written
   // for a newer build).
-  static constexpr std::array<std::string_view, 4> kKnownSections = {
-      "general", "input", "patches", "perf"};
+  static constexpr std::array<std::string_view, 5> kKnownSections = {
+      "general", "input", "patches", "perf", "photo_mode"};
   for (const auto& [key, value] : root) {
     const bool known =
         std::ranges::find(kKnownSections, key.str()) != kKnownSections.end();
@@ -498,6 +503,11 @@ bool Load(const std::filesystem::path& path) {
         values.refresh_gpu_memory_each_frame);
   }
 
+  const auto photo = root[toml::path{"photo_mode"}];
+  if (photo.is_table()) {
+    values.photo_gamepad_toggle = Read<std::string>(*photo.as_table(), "photo_mode",
+        "gamepad_toggle", "string", values.photo_gamepad_toggle);
+  }
   g_values = values;
   if (values.native_save_snapshots) {
     constexpr std::uintmax_t kMiB = 1024ull * 1024ull;

@@ -26,6 +26,11 @@ int main() {
     assert(zero.shadows==GradeMatrix{}.shadows && zero.highlights==GradeMatrix{}.highlights);
     assert(zero.fade[3]==0);
   }
+  Grade bright{}; bright.brightness=2;
+  const auto lift=BuildGrade(bright);
+  assert(lift.enabled && lift.gamma==0.5f && lift.rows==GradeMatrix{}.rows);
+  bright.brightness=0.5f; assert(BuildGrade(bright).gamma==2);
+  bright.brightness=0; assert(!ValidGrade(bright));
   Grade tinted{}; tinted.tint=.5f;
   auto t=BuildGrade(tinted);
   assert(t.enabled && t.rows[0][0]>1 && t.rows[1][1]<1 && t.rows[2][2]>1);
@@ -37,7 +42,9 @@ int main() {
   EditRow(menu,a,l,Row::Filter,-1); assert(menu.grade.preset==20);
   EditRow(menu,a,l,Row::Filter,1); assert(menu.grade.preset==0);
   EditRow(menu,a,l,Row::Tint,1); assert(menu.grade.tint>0);
-  EditRow(menu,a,l,Row::Reset,1); assert(menu.grade.tint==0);
+  EditRow(menu,a,l,Row::Brightness,1); assert(menu.grade.brightness>1);
+  EditRow(menu,a,l,Row::Brightness,-1); assert(menu.grade.brightness==1);
+  EditRow(menu,a,l,Row::Reset,1); assert(menu.grade.tint==0 && menu.grade.brightness==1);
   FreezeSession s; auto now=FreezeSession::Clock::now();
   assert(s.Start(1,now,30,true)); auto r=s.Get(1,now);
   assert(s.Accept(r.generation,1,now,0x10000));

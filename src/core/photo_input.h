@@ -2,6 +2,7 @@
 #pragma once
 #include "photo_freeze_session.h"
 #include "photo_grade.h"
+#include "photo_shortcut.h"
 #include "world_thread.h"
 #include <atomic>
 #include <rex/input/input_system.h>
@@ -14,6 +15,34 @@ inline std::atomic<bool> photo_capture_pending{false};
 inline std::mutex photo_input_mutex;
 inline InputGate photo_input_gate;
 inline RawMotion photo_raw{};
+inline std::mutex photo_shortcut_mutex;
+inline ShortcutGate photo_shortcut;
+inline uint64_t photo_record_generation=0;
+inline bool ConfigurePhotoShortcut(std::string_view name) {
+  const auto mask=ParseShortcut(name);
+  if (!mask) return false;
+  std::lock_guard lock(photo_shortcut_mutex);
+  photo_shortcut.Configure(*mask); photo_record_generation=0;
+  return true;
+}
+inline std::string PhotoShortcutLabel() {
+  std::lock_guard lock(photo_shortcut_mutex);
+  return ShortcutName(photo_shortcut.Mask());
+}
+inline bool PhotoShortcutRecording() {
+  std::lock_guard lock(photo_shortcut_mutex);
+  return photo_shortcut.Recording();
+}
+inline void CancelPhotoShortcutRecording() {
+  std::lock_guard lock(photo_shortcut_mutex);
+  photo_shortcut.Reset(); photo_record_generation=0;
+}
+inline bool RecordPhotoShortcut(uint64_t generation) {
+  if (!generation || !photo_focused.load()) return false;
+  std::lock_guard lock(photo_shortcut_mutex);
+  photo_record_generation=generation;
+  photo_shortcut.Record(ShortcutGate::Clock::now()); return true;
+}
 inline std::atomic<bool> photo_raw_active{false};
 inline std::atomic<bool> photo_menu_active{false};
 
@@ -54,6 +83,7 @@ inline void SetPhotoFocus(bool focused) {
   photo_focused.store(focused);
   if (!focused) {
     Freeze().StopInteractive();
+    CancelPhotoShortcutRecording();
     ClearPhotoGrade();
     SetMenuRoute(false);
     SetRawRoute(false);
@@ -80,6 +110,19 @@ inline bool PollPhotoPad(Pad& pad) {
          static_cast<int16_t>(p.thumb_lx),static_cast<int16_t>(p.thumb_ly),
          static_cast<int16_t>(p.thumb_rx),static_cast<int16_t>(p.thumb_ry)};
   return true;
+}
+
+// Render-side hotkey poll; no extra host polling when disabled.
+inline bool PollPhotoShortcut(bool allowed,uint64_t generation) {
+  std::lock_guard lock(photo_shortcut_mutex);
+  if (photo_shortcut.Recording() && generation!=photo_record_generation) {
+    photo_shortcut.Reset(); photo_record_generation=0;
+  }
+  if (!allowed || !photo_focused.load()) { photo_shortcut.Reset(); return false; }
+  if (!photo_shortcut.Mask() && !photo_shortcut.Recording()) return false;
+  Pad pad{};
+  const bool connected=PollPhotoPad(pad);
+  return photo_shortcut.Poll(true,connected,pad.buttons,Neutral(pad),ShortcutGate::Clock::now());
 }
 
 // Guest input only suppresses gameplay; it never feeds the camera or arms
