@@ -16,8 +16,8 @@
 // Texture header (84 bytes): +16 u32 width, +20 height, +24 format, +28 mips.
 // Texture data is either the raw surface after a u32 byte count (format 2,
 // 32-bit ARGB) or a chunk table of {u32 type, offset, size} at +0 where type 7
-// is the raw surface (format 39, DXT5). Other chunk types are not decoded
-// in this initial port; use a labelled keycap instead.
+// is the raw surface (format 39, DXT5). Supported custom chunks decode
+// to bounded linear RGBA using the adapted Lionhead codec.
 // Surfaces are Xbox 360 tiled when large enough to fill a tile, else linear;
 // DXT blocks are 16-bit byte-swapped.
 #pragma once
@@ -36,6 +36,7 @@
 #include <zlib-ng.h>
 
 #include "photo_asset_bounds.h"
+#include "../gui/gui_tex_codec.h"
 
 namespace fable2::gameicons {
 
@@ -219,8 +220,12 @@ inline bool Decode(const std::vector<uint8_t>& data, uint32_t w, uint32_t h, uin
   } else if (data.size() >= 12) {
     const uint32_t type = be32(data.data()), off = be32(&data[4]), size = be32(&data[8]);
     if (type != 7) {
-      why = "unsupported compressed chunk " + std::to_string(type);
-      return false;
+      std::vector<uint8_t> rgba;
+      if (!fable2::gui::DecodeCompressedIconToRgba(data.data(),data.size(),int(w),int(h),rgba)) {
+        why="invalid or unsupported compressed chunk "+std::to_string(type); return false;
+      }
+      img.w=int(w); img.h=int(h); img.rgba=std::move(rgba);
+      return true;
     }
     if (!photoassets::Slice(data.size(),off,size)) {
       why = "chunk out of range";

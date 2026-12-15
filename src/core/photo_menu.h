@@ -2,16 +2,19 @@
 #pragma once
 #include "photo_input_math.h"
 #include "photo_lens.h"
+#include "photo_grade_math.h"
 #include <array>
 namespace fable2::photomode {
-enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Reset, Fly, Exit, Count };
+enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Reset, Fly, Exit, Count };
 inline constexpr unsigned kRowCount = static_cast<unsigned>(Row::Count);
 inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Field of view", "Depth of field", "Focus distance", "Focus range",
   "Focus falloff", "Blur strength", "Camera roll", "Game HUD", "World markers",
-  "Reset camera and lens", "Resume camera movement", "Exit photo mode"
+  "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Warmth",
+  "Reset photo settings", "Resume camera movement", "Exit photo mode"
 };
 struct Menu {
+  Grade grade{};
   bool open = false;
   bool hide_hud = false;
   bool hide_world_icons = false;
@@ -34,7 +37,14 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::Roll: a.roll = std::remainder(a.roll+d*5,360.0f); break;
     case Row::Hud: m.hide_hud = !m.hide_hud; break;
     case Row::WorldIcons: m.hide_world_icons = !m.hide_world_icons; break;
-    case Row::Reset: a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; break;
+    case Row::Filter: m.grade.preset=(m.grade.preset+static_cast<unsigned>(kFilters.size())+(direction>0?1u:static_cast<unsigned>(kFilters.size())-1u))%static_cast<unsigned>(kFilters.size()); m.grade.strength=1; break;
+    case Row::FilterStrength: m.grade.strength=std::clamp(m.grade.strength+d*0.1f,0.0f,1.0f); break;
+    case Row::Exposure: m.grade.exposure=std::clamp(m.grade.exposure+d*0.1f,0.25f,4.0f); break;
+    case Row::Saturation: m.grade.saturation=std::clamp(m.grade.saturation+d*0.1f,0.0f,2.0f); break;
+    case Row::Contrast: m.grade.contrast=std::clamp(m.grade.contrast+d*0.1f,0.25f,2.0f); break;
+    case Row::Gamma: m.grade.gamma=std::clamp(m.grade.gamma+d*0.1f,0.25f,3.0f); break;
+    case Row::Warmth: m.grade.warmth=std::clamp(m.grade.warmth+d*0.1f,-1.0f,1.0f); break;
+    case Row::Reset: m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; break;
     case Row::Fly: m.open = false; m.wait_neutral = true; break;
     case Row::Exit: return MenuResult::Exit;
     default: break;

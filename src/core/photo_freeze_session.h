@@ -52,8 +52,18 @@ class FreezeSession {
     return true;
   }
 
+  bool SetGrade(uint64_t token, uint64_t epoch, Clock::time_point now, const Grade& grade) {
+    if (!ValidGrade(grade)) return false;
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return false;
+    Expire(epoch,now);
+    if (request_.generation!=token) return false;
+    request_.menu.grade=grade;
+    return true;
+  }
   bool MenuOpen(uint64_t token, uint64_t epoch, Clock::time_point now, bool open) {
     std::lock_guard lock(mu_);
+    if (!token || request_.generation != token) return false;
     Expire(epoch,now);
     if (!token || request_.generation != token || !request_.interactive) return false;
     SetMenuOpen(request_.menu,open);
@@ -61,6 +71,7 @@ class FreezeSession {
   }
   bool SetHud(uint64_t token, uint64_t epoch, Clock::time_point now, bool visible) {
     std::lock_guard lock(mu_);
+    if (!token || request_.generation != token) return false;
     Expire(epoch,now);
     if (!token || request_.generation != token) return false;
     request_.menu.hide_hud = !visible;
@@ -76,6 +87,7 @@ class FreezeSession {
   }
   bool MenuSelect(uint64_t token, uint64_t epoch, Clock::time_point now, Row row) {
     std::lock_guard lock(mu_);
+    if (!token || request_.generation != token) return false;
     Expire(epoch,now);
     if (!token || request_.generation != token || !request_.active ||
         !request_.interactive || !request_.menu.open || static_cast<unsigned>(row)>=kRowCount) return false;
@@ -84,6 +96,7 @@ class FreezeSession {
   }
   bool MenuEdit(uint64_t token, uint64_t epoch, Clock::time_point now, Row row, int direction) {
     std::lock_guard lock(mu_);
+    if (!token || request_.generation != token) return false;
     Expire(epoch,now);
     if (!token || request_.generation != token || !request_.active ||
         !request_.interactive || !request_.menu.open) return false;
@@ -96,6 +109,7 @@ class FreezeSession {
   void Advance(uint64_t token, uint64_t epoch, Clock::time_point now, const Pad& pad, float dt,
                RawMotion mouse = {}) {
     std::lock_guard<std::mutex> lock(mu_);
+    if (!token || request_.generation != token) return;
     Expire(epoch, now);
     if (request_.generation != token || !token || !request_.active || !request_.interactive) return;
     const auto nav = Navigate(request_.menu,request_.adjustment,request_.lens,pad);
@@ -123,6 +137,7 @@ class FreezeSession {
   // the newer one. A change of world identity cancels rather than re-arms.
   bool Accept(uint64_t token, uint64_t epoch, Clock::time_point now, uint32_t world) {
     std::lock_guard<std::mutex> lock(mu_);
+    if (!token || request_.generation != token) return false;
     Expire(epoch, now);
     if (!token || request_.generation != token) return false;
     if (!world || (request_.world && request_.world != world)) {
