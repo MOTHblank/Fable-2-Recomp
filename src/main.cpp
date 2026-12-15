@@ -10,6 +10,7 @@
 #include "fable2_button_prompts.h"
 #include "fable2_legacy_prompt.h"
 #include "fps_meter.h"
+#include "fable2_morph_release_defer.h"
 #include "fable2_text_probe.h"
 #include "fable2_glyph_probe.h"
 #include "fable2_hotfuncs.h"

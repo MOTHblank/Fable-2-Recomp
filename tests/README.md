@@ -32,3 +32,7 @@ The performance-core mask test uses synthetic CPU topologies to verify
 highest-class selection, existing affinity restrictions, uniform CPUs,
 invalid topology and the highest logical CPU bit. It does not exercise
 Windows CPU-set enumeration or process-affinity APIs.
+
+The morph-release scope test checks context and thread isolation, disabled and
+nested scopes, 64-bit argument preservation, and one-shot pending consumption.
+It does not exercise guest call semantics or rendering.

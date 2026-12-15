@@ -65,3 +65,12 @@ The original diagnosis that the hero/dog textures need the resolve at
 `0x12704000` on the CPU comes from just-harry's Unofficial Xenia femtofork for
 Fable II. The "Disable Texture Morphing" Xenia patch (Guy) pointed at the
 TextureMorphs block.
+
+## Experimental loading-screen band fix
+
+Upstream #188 moves the render-loop morph release after the Present
+orchestration to avoid overwriting the final loading-screen render target.
+Set `defer_morph_release = true` under `[patches]` alongside the existing
+realtime morph option to test it. The fork confines pending work to the
+owning render dispatcher and restores the caller context after draining.
+Default false; guest call ordering and in-game rendering are not verified.
