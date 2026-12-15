@@ -5,23 +5,27 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include "mouse_aim_assist.h"
 namespace fable2::mouseaim {
 struct Motion { float x=0,y=0; };
 inline bool Moving(Motion m) {
   return std::isfinite(m.x)&&std::isfinite(m.y)&&(m.x!=0||m.y!=0);
 }
-struct PullDecision { Motion delta{}; bool release=false,suppress=false; };
+struct PullDecision { Motion delta{}; bool release=false,suppress=false,magnet=false; double scale=1; };
 class HighlightPull {
  public:
   using Clock=std::chrono::steady_clock;
   using Time=Clock::time_point;
   void Reset() { *this={}; }
   PullDecision Step(uint32_t slot,uint32_t target,Motion delta,double threshold,
-                    bool enabled,bool stick_idle,Time now) {
+                    bool enabled,bool stick_idle,Time now,double magnet_speed=0,double assist=1) {
     if (!enabled || !stick_idle || (slot && !target)) {
       Reset();
       return {!slot && stick_idle && Moving(delta)?delta:Motion{},false,false};
     }
+    const double seconds=last_tick_==Time{}?0:std::chrono::duration<double>(now-last_tick_).count();
+    last_tick_=now;
+    if (Moving(delta)) mouse_used_=true;
     if (slot!=slot_ || target!=target_) {
       // Retain the sweep hold when the released target becomes unhighlighted.
       if (slot || !slot_) last_sweep_={};
@@ -29,7 +33,9 @@ class HighlightPull {
     }
     if (!slot) {
       if (Moving(delta)) last_sweep_=now;
-      return {Moving(delta)?delta:Motion{},false,Recent(last_sweep_,now)};
+      const bool magnet=SlowMove(delta.x,delta.y,seconds,magnet_speed);
+      return {Moving(delta)?delta:Motion{},false,Recent(last_sweep_,now),magnet,
+              mouse_used_?AssistScale(assist):1.0};
     }
     if (!Recent(last_pull_,now)) pull_={};
     if (!Moving(delta)) return {};
@@ -50,6 +56,7 @@ class HighlightPull {
   }
   uint32_t slot_=0,target_=0;
   Motion pull_{};
-  Time last_pull_{},last_sweep_{};
+  Time last_pull_{},last_sweep_{},last_tick_{};
+  bool mouse_used_=false;
 };
 } // namespace fable2::mouseaim

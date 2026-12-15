@@ -61,4 +61,19 @@ int main() {
     { SearchScope inner(20); assert(suppressed_search_owner==20); }
     assert(suppressed_search_owner==10); }
   assert(suppressed_search_owner==0);
+  HighlightPull magnet;
+  d=magnet.Step(0,0,{},.1,true,true,t, .35,2);
+  assert(!d.magnet && d.scale==1);
+  d=magnet.Step(0,0,{.01f,0},.1,true,true,t+50ms,.35,2);
+  assert(d.magnet && d.suppress && d.scale==2);
+  d=magnet.Step(0,0,{.1f,0},.1,true,true,t+100ms,.35,2);
+  assert(!d.magnet && d.suppress);
+  d=magnet.Step(0,0,{},.1,true,true,t+260ms,.35,2);
+  assert(!d.magnet && !d.suppress && d.scale==2);
+  d=magnet.Step(0,0,{},.1,true,false,t+270ms,.35,2);
+  assert(!d.magnet && d.scale==1);
+  { SearchScope outer(10,false,2); assert(scaled_search_owner==10 && search_scale==2);
+    { SearchScope inner(20,true); assert(suppressed_search_owner==20 && scaled_search_owner==0); }
+    assert(scaled_search_owner==10 && search_scale==2); }
+  assert(scaled_search_owner==0 && search_scale==1);
 }
