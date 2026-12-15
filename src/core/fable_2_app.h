@@ -88,6 +88,7 @@ class Fable2App : public rex::ReXApp {
   std::jthread alloc_watch_thread_;
 #endif
   std::unique_ptr<fable2::promptoverlay::PromptOverlayDialog> prompt_overlay_;
+  bool use_default_d3d12_plugin_ = false;
  public:
   using rex::ReXApp::ReXApp;
 
@@ -130,6 +131,9 @@ class Fable2App : public rex::ReXApp {
       fable2::ApplyPerformanceCoreAffinity();
     std::string plugin = config.gpu_plugin.empty() ? "xenos" : config.gpu_plugin;
     config.gpu_plugin = plugin;
+#ifdef _WIN32
+    use_default_d3d12_plugin_ = plugin == "xenos";
+#endif
     if (plugin == "xenos-vulkan") {
       // Load the source-built plugin and force the Vulkan backend. It is
       // compiled with both D3D12 and Vulkan; the default "any" would pick
@@ -209,6 +213,20 @@ class Fable2App : public rex::ReXApp {
       } else {
         REXSYS_WARN("[fable2-config] dog fur depth bias cvars missing "
                     "(SDK without depth_bias_shader?)");
+      }
+    }
+
+    // The GPU plugin registers this cvar after OnPostInitLogging. Seed
+    // only after loading the default D3D12 plugin and before guest launch.
+    // Explicit SDK config, environment and command-line values win.
+    if (use_default_d3d12_plugin_ &&
+        fable2::config::Get().faster_render_targets &&
+        rex::cvar::GetFlagSource("execute_unclipped_draw_vs_on_cpu") ==
+            rex::cvar::Source::kDefault) {
+      if (rex::cvar::SetFlagByName("execute_unclipped_draw_vs_on_cpu", "true")) {
+        REXSYS_INFO("[fable2-config] enabled CPU draw-extent estimation");
+      } else {
+        REXSYS_WARN("[fable2-config] CPU draw-extent estimator cvar unavailable");
       }
     }
 

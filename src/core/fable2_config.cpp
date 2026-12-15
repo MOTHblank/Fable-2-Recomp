@@ -228,6 +228,12 @@ hero_dog_texture_readback = false
 # Default: true
 dog_fur_depth_bias = true
 
+# Faster Render Targets (experimental, default Windows D3D12 plugin):
+# estimate the height of unclipped draws using the SDK's CPU vertex shader
+# interpreter to avoid excess EDRAM ownership transfers. Restart to apply.
+# Does not discard depth/stencil transfers. Default: false.
+faster_render_targets = false
+
 [perf]
 # NtYieldExecution batching for the hot-function overrides (see
 # src/core/hotfunc/hotfunc_yield.h): every Nth guest yield does the real
@@ -428,6 +434,9 @@ bool Load(const std::filesystem::path& path) {
     values.dog_fur_depth_bias =
         Read<bool>(patches_table, "patches", "dog_fur_depth_bias", "boolean",
                    values.dog_fur_depth_bias);
+    values.faster_render_targets =
+        Read<bool>(patches_table, "patches", "faster_render_targets", "boolean",
+                   values.faster_render_targets);
   }
   const toml::path perf_path{"perf"};
   const auto perf = root[perf_path];
