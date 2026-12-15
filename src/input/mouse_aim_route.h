@@ -26,11 +26,14 @@ class Route {
   using Time=Clock::time_point;
   void Reset() { *this={}; }
   bool Active() const { return active_; }
-  bool Poll(uint64_t epoch,bool eligible,bool held,Time now) {
+  bool Detected(Time now) const {
+    return held_ && !blocked_ && owner_ && Fresh(tick_,now) && Fresh(poll_,now);
+  }
+  bool Poll(uint64_t epoch,bool eligible,bool held,Time now,bool mouse_owner=true) {
     if (!epoch || !eligible || !held) { Reset(); return false; }
     if (epoch!=epoch_ || (held_ && !Fresh(poll_,now))) Reset();
     epoch_=epoch; held_=true; poll_=now;
-    const bool next=!blocked_ && owner_ && Fresh(tick_,now);
+    const bool next=mouse_owner && Detected(now);
     if (active_!=next) { pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; }
     active_=next;
     return active_;
@@ -97,11 +100,14 @@ class Route {
 inline std::mutex route_mutex;
 inline Route route;
 inline void Reset() { std::lock_guard lock(route_mutex); route.Reset(); }
-inline bool Poll(uint64_t epoch,bool eligible,bool held,bool& changed) {
+inline bool Poll(uint64_t epoch,bool eligible,bool held,bool& changed,
+                 bool mouse_owner=true,bool* detected=nullptr) {
   std::lock_guard lock(route_mutex);
+  const auto now=Route::Clock::now();
   const bool before=route.Active();
-  const bool active=route.Poll(epoch,eligible,held,Route::Clock::now());
+  const bool active=route.Poll(epoch,eligible,held,now,mouse_owner);
   changed=before!=active;
+  if (detected) *detected=route.Detected(now);
   return active;
 }
 inline bool Feed(uint64_t epoch,float dx,float dy) {

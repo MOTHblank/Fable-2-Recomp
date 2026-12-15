@@ -17,6 +17,7 @@ extern "C" void Fable2StateProbeObservePad(uint32_t state_ptr);
 
 #include <rex/cvar.h>
 #include <rex/input/input.h>
+#include <rex/input/input_system.h>
 #include <rex/input/mnk/mnk_input_driver.h>
 
 #include <algorithm>
@@ -35,6 +36,18 @@ extern "C" void __imp__ProcessAndProcessAndProcess1013_822B2D60(
     PPCContext& ctx, uint8_t* base);
 
 namespace {
+
+// Capture the exact poll made by the guest wrapper, never a second device
+// poll. This scope is thread-local in the SDK, so host photo input and other
+// guest threads continue to receive the ordinary merged state.
+struct ScopedMnkSample {
+  explicit ScopedMnkSample(rex::input::MnkPollSample* sample)
+      :previous(rex::input::rex_set_mnk_poll_sample(sample)) {}
+  ~ScopedMnkSample() { rex::input::rex_set_mnk_poll_sample(previous); }
+  ScopedMnkSample(const ScopedMnkSample&)=delete;
+  ScopedMnkSample& operator=(const ScopedMnkSample&)=delete;
+  rex::input::MnkPollSample* previous;
+};
 
 constexpr uint32_t kGamepadOffset =
     offsetof(rex::input::X_INPUT_STATE, gamepad);
@@ -95,7 +108,13 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   const uint32_t user_index = ctx.r3.u32;
   const uint32_t state_ptr = ctx.r4.u32;
 
-  __imp__ProcessAndProcessAndProcess1013_822B2D60(ctx, base);
+  rex::input::MnkPollSample sample{};
+  if (user_index==0 && fable2::config::Get().mouse_direct_aim) {
+    ScopedMnkSample capture(&sample);
+    __imp__ProcessAndProcessAndProcess1013_822B2D60(ctx, base);
+  } else {
+    __imp__ProcessAndProcessAndProcess1013_822B2D60(ctx, base);
+  }
 
 #ifdef FABLE2_REMOTE_CONTROL
   // Preserve the existing debug classifier's final-merged-state observation
@@ -173,11 +192,30 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   // camera constraints remain downstream in the game's own controller.
   rex::input::mnk::SetDirectMouseEligible(true);
   if (fable2::config::Get().mouse_direct_aim) {
-    bool changed=false;
+    bool changed=false,detected=false;
+    const bool held=(buttons&rex::input::X_INPUT_GAMEPAD_Y)!=0;
+    const bool keyboard_aim=sample.valid && sample.keyboard_present &&
+        (sample.keyboard_buttons&rex::input::X_INPUT_GAMEPAD_Y)!=0 && !sample.other_active;
+    // Detect ranged aiming independently of device ownership. A real pad or
+    // injected non-MnK device with meaningful input blocks mouse automation;
+    // small analog drift alone does not take over.
     const bool aiming=fable2::mouseaim::Poll(fable2::worldthread::LoadEpoch(),
-        fable2::mouseaim::Allowed(),(buttons&rex::input::X_INPUT_GAMEPAD_Y)!=0,changed);
+        fable2::mouseaim::Allowed() && sample.valid,held,changed,keyboard_aim,&detected);
     if (changed) fable2::mouselook::request_reset();
-    if (aiming) return; // keep both native sticks and all buttons unchanged
+    if (detected && sample.keyboard_present &&
+        fable2::config::Get().mouse_aim_suppress_keyboard_sticks) {
+      // The SDK captured these axes from every non-MnK contributor in the
+      // very same poll. Never zero the merged axes or infer WASD from values.
+      REX_STORE_U16(state_ptr+kThumbLxOffset,static_cast<uint16_t>(sample.other_lx));
+      REX_STORE_U16(state_ptr+kThumbLyOffset,static_cast<uint16_t>(sample.other_ly));
+      REX_STORE_U16(state_ptr+kThumbRxOffset,static_cast<uint16_t>(sample.other_rx));
+      REX_STORE_U16(state_ptr+kThumbRyOffset,static_cast<uint16_t>(sample.other_ry));
+    }
+    if (aiming || (detected && sample.other_active)) {
+      // Prevent raw camera displacement from replaying after aim or takeover.
+      fable2::mouselook::request_reset();
+      return;
+    }
   }
 
   float mouse_dx = 0.0f;

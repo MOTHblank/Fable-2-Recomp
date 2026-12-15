@@ -193,3 +193,10 @@ Wheel hops temporarily supply the native flick flag, direction and age at
 +232/+256/+160 for one cursor invocation. Mapped fields are checked before
 writing and only unchanged temporary values are restored after the call.
 The listener uses the pinned SDK's 120-unit detents and is removed at shutdown.
+
+The guest user-0 wrapper scopes an SDK MnkPollSample around the original
+poll. Mouse aim uses keyboard Y provenance rather than merged Y; native aim
+detection remains independent of device ownership. When aim is detected,
+optional keyboard-stick suppression restores the exact non-MnK stick axes,
+leaving packet, buttons and triggers untouched. Photo polls and other guest
+users do not opt into the sample.

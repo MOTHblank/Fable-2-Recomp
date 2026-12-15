@@ -91,4 +91,22 @@ int main() {
   wheel.FeedWheel(1,120,t+108ms);
   wheel.Cursor(1,11,t+109ms);
   assert(wheel.Hop(1,10,true,true,0,t+110ms)==0);
+  Route ownership;
+  // A physical Y press can establish detection but never owns the mouse.
+  assert(!ownership.Poll(1,true,true,t,false));
+  ownership.Cursor(1,42,t+1ms);
+  assert(!ownership.Poll(1,true,true,t+2ms,false));
+  assert(ownership.Detected(t+2ms));
+  assert(!ownership.Feed(1,{10,10},t+3ms));
+  // Keyboard takes ownership when the other device is neutral.
+  assert(ownership.Poll(1,true,true,t+4ms,true));
+  assert(ownership.Feed(1,{2,3},t+5ms));
+  // Controller takeover discards pending motion immediately.
+  assert(!ownership.Poll(1,true,true,t+6ms,false));
+  assert(ownership.Detected(t+6ms));
+  assert(ownership.Cursor(1,42,t+7ms).x==0);
+  assert(ownership.Poll(1,true,true,t+8ms,true));
+  assert(ownership.Cursor(1,42,t+9ms).x==0);
+  assert(!ownership.Poll(1,true,false,t+10ms,true));
+  assert(!ownership.Detected(t+10ms));
 }

@@ -218,3 +218,10 @@ Requires direct aim and mouse release. Scroll up/right, down/left with an
 existing highlight and idle native stick. At most three notches are queued;
 stale scroll expires after one second, and loss of aim clears the queue.
 The listener does not consume SDL wheel events. Native picking remains in charge.
+
+P2.2 keyboard ownership: `mouse_aim_suppress_keyboard_sticks = true` removes
+only keyboard-generated stick axes while ranged aiming is detected. The pinned
+SDK captures the non-keyboard sticks in the same guest-user-0 poll, preserving
+controller and remote-pad axes. Keyboard-bound Y is required for mouse aim;
+meaningful non-keyboard activity takes priority. Rebuild both runtime SDKs
+and the title after updating the submodule.

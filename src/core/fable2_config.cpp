@@ -120,7 +120,8 @@ mouse_direct_look = false
 
 # Experimental single-player ranged aim. Requires mouse_direct_look = true
 # and a recent native aim-cursor update while guest pad Y is held.
-# Existing controller/WASD left-stick input is preserved. Off by default.
+# Controller axes are preserved; keyboard stick bindings are suppressed while aiming.
+# Off by default.
 mouse_direct_aim = false
 mouse_aim_sens = 0.0007
 mouse_aim_y_ratio = 1.0
@@ -136,6 +137,8 @@ mouse_aim_assist = 1.0
 # Wheel up/down hops right/left through native target selection.
 mouse_aim_wheel = true
 mouse_aim_hop_ms = 100 # minimum interval in ms (0..1000)
+# Suppress only keyboard stick bindings while native ranged aim is detected.
+mouse_aim_suppress_keyboard_sticks = true
 
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick
@@ -445,6 +448,7 @@ bool Load(const std::filesystem::path& path) {
     values.mouse_aim_assist = Read<double>(input_table,"input","mouse_aim_assist","number",values.mouse_aim_assist);
     values.mouse_aim_wheel = Read<bool>(input_table,"input","mouse_aim_wheel","boolean",values.mouse_aim_wheel);
     values.mouse_aim_hop_ms = static_cast<int32_t>(std::clamp(Read<int64_t>(input_table,"input","mouse_aim_hop_ms","integer",values.mouse_aim_hop_ms),int64_t{0},int64_t{1000}));
+    values.mouse_aim_suppress_keyboard_sticks = Read<bool>(input_table,"input","mouse_aim_suppress_keyboard_sticks","boolean",values.mouse_aim_suppress_keyboard_sticks);
     values.mouse_look_scale = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "mouse_look_scale", "integer",
         values.mouse_look_scale));
