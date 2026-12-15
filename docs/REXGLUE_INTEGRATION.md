@@ -93,13 +93,38 @@ inspect terrain edges, distant trees, animated characters, shadows and
 zone transitions on both backends. Disable the experimental options on any
 regression.
 
+## Batch 5: GPU memory invalidation and optional persistent uploads
+
+[MOTHblank/rexglue-sdk#5](https://github.com/MOTHblank/rexglue-sdk/pull/5)
+(`67e8c37d18cbd63c13f3c3e6d94ff0b5212d94a8`) adapts upstream SDK `a56e5ae015`.
+Committed physical allocations invalidate GPU copies even when the pages
+were previously unwatched. The global critical region is acquired before the
+heap mutex and retained through notification; the heap mutex is released
+before calling listeners. Writable protection changes, including
+write-combine, notify over the whole affected guest page range. Existing
+watch cleanup is preserved. Reserve-only allocations do not notify.
+
+The game exposes `[perf] refresh_gpu_memory_each_frame = true`.
+Setting it false opts out of the SDK's per-frame CPU-upload refresh
+(`clear_memory_page_state`), provided that SDK flag has no explicit
+override. Unlike upstream #151, the refresh safety net stays on by default.
+The SDK invalidation correction does not depend on this setting.
+
+Catch2 regression coverage was added for physical commits, unaligned
+writable protection and allocation variants. Source checks passed; native
+tests, runtime contention and cache-coherency behavior are not yet verified.
+Compare with the default refresh enabled, especially Bink intro/video
+playback, dynamic buffers, zone changes and reallocated textures on both
+backends. Restore the default if stale or missing geometry or video appears.
+No measured performance gain is claimed.
+
 ## Remaining candidates
 
 | Game PR / SDK commit | Prerequisite or reason to stage separately |
 | --- | --- |
 | #150 / 80e0b5cf3d | CPU extent option implemented; depth-transfer elision deferred until overwrite coverage and failed-draw handling are proven |
 | #149 / bbd980029d, 22ef700ec1 | CPU terrain/skinning paths ported, opt-in; numerical parity and synchronization validation outstanding |
-| #151 / a56e5ae015 | GPU memory invalidation when physical memory becomes writable; do not disable page refresh until callback correctness is verified |
+| #151 / a56e5ae015 | Physical invalidation ported; persistent uploads are opt-in pending runtime coherency validation |
 | #158 / e0c7207933 | Frame-start synchronization; preserve the fork's frame limiter and present pacing |
 | #188 | Deferred texture-morph release; verify Present and guest context ownership |
 | #269 | Shadow receiver stability; verify both supported XEX profiles and existing hooks |

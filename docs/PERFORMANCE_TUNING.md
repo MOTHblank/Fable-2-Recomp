@@ -44,3 +44,14 @@ shaders, retaining GPU draws. Other shaders retain existing readback policy.
 Both options default to false. Compare against synchronous GPU readback
 (`readback_memexport_fast = false` in SDK configuration) when checking
 visual or numerical correctness; no FPS gain has been measured on this fork.
+
+## Experimental persistent GPU uploads
+
+Set `refresh_gpu_memory_each_frame = false` in the existing `[perf]`
+section and restart to rely on GPU memory write tracking instead of
+refreshing CPU-uploaded pages every frame. The default is true. The SDK
+physical allocation invalidation correction applies regardless of this
+setting. Explicit SDK cvars take precedence. Test video playback and
+dynamic geometry on both backends before using it permanently. Restore true
+if textures, video or geometry become stale. Performance and coherency have
+not been measured on this fork.

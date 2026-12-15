@@ -228,3 +228,8 @@ native_mapped_game_reads = true
 # reduce throughput in highly parallel workloads. Restart to apply.
 # Default: false (leave OS scheduling unchanged). No effect on Linux.
 prefer_performance_cores = false
+
+# Keep refreshing CPU-uploaded GPU memory each frame (SDK clear_memory_page_state).
+# false = experimental reliance on GPU memory write tracking, including physical
+# allocation invalidation. Default: true, preserving existing behavior.
+refresh_gpu_memory_each_frame = true
