@@ -49,6 +49,8 @@
 #include "photo_dialog.h"
 #include "mouse_look.h"
 #include "mouse_aim_runtime.h"
+#include "mouse_aim_wheel_listener.h"
+#include <limits>
 #include "menu_items.h"
 #include <rex/input/input_system.h>
 #include <rex/input/mnk/mnk_input_driver.h>
@@ -94,6 +96,8 @@ class Fable2App : public rex::ReXApp {
   std::unique_ptr<fable2::promptoverlay::PromptOverlayDialog> prompt_overlay_;
   std::unique_ptr<fable2::photomode::PhotoDialog> photo_dialog_;
   bool use_default_d3d12_plugin_ = false;
+  fable2::mouseaim::WheelListener aim_wheel_listener_;
+  bool aim_wheel_installed_=false;
  public:
   using rex::ReXApp::ReXApp;
 
@@ -206,6 +210,10 @@ class Fable2App : public rex::ReXApp {
   void OnPostSetup() override {
     fable2::photomode::SetPhotoHost(static_cast<rex::input::InputSystem*>(runtime()->input_system()));
     fable2::photomode::SetPhotoFocus(window() && window()->HasFocus());
+    if (window() && fable2::config::Get().mouse_direct_aim && fable2::config::Get().mouse_aim_wheel) {
+      window()->AddInputListener(&aim_wheel_listener_,std::numeric_limits<size_t>::max()/2);
+      aim_wheel_installed_=true;
+    }
     fable2::branding::Apply(window());
     fable2::menu::SetQuitHandler([this] {
       app_context().CallInUIThread([this] {
@@ -566,6 +574,8 @@ class Fable2App : public rex::ReXApp {
 
   // Join any diagnostic thread before the guest memory arena is destroyed.
   void OnShutdown() override {
+    if (aim_wheel_installed_ && window()) window()->RemoveInputListener(&aim_wheel_listener_);
+    aim_wheel_installed_=false;
     fable2::mouseaim::Reset();
     fable2::mouseaim::aspect_source.store(nullptr);
     fable2::photomode::SetPhotoFocus(false);

@@ -100,7 +100,10 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   bool suppress=false,nudged=false;
   double assist=1;
   float nudge_x=0,nudge_y=0,before_x=0,before_y=0;
-  uint64_t nudge_epoch=0;
+  uint64_t nudge_epoch=0,hop_epoch=0;
+  uint64_t saved_dir=0,applied_dir=0;
+  uint32_t saved_age=0,applied_age=0;
+  bool hopped=false;
   auto* mem=fable2::mouselook::memory_ref().load(std::memory_order_acquire);
   if (ma::Allowed() && mem && CursorMapped(*mem,self) && REX_LOAD_U8(self+49)) {
     const auto epoch=fable2::worldthread::LoadEpoch();
@@ -110,13 +113,30 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
                                     cfg.mouse_aim_y_ratio,cfg.mouse_aim_invert_y);
     const uint32_t slot=REX_LOAD_U32(self+60);
     const uint32_t target=slot && cfg.mouse_aim_release?HighlightedTarget(*mem,base,slot):0;
-    auto decision=ma::Pull(epoch,self,slot,target,delta,cfg.mouse_aim_stickiness,
+    // The native flick branch uses +232 and the packed direction at +256.
+    // Never overwrite an existing controller flick/hold or stick movement.
+    const bool hop_allowed=cfg.mouse_aim_release && cfg.mouse_aim_wheel &&
+        StickIdle(ctx.r4.u64) && self<=UINT32_MAX-263u &&
+        MappedRange(*mem,self+160,4,true) && MappedRange(*mem,self+232,3,true) &&
+        MappedRange(*mem,self+256,8,true) && !REX_LOAD_U8(self+232) && !REX_LOAD_U8(self+233);
+    const int hop=ma::Hop(epoch,self,target!=0,hop_allowed,cfg.mouse_aim_hop_ms);
+    auto decision=hop?ma::PullDecision{}:ma::Pull(epoch,self,slot,target,delta,cfg.mouse_aim_stickiness,
                            cfg.mouse_aim_release,StickIdle(ctx.r4.u64),
                            cfg.mouse_aim_magnet_speed,cfg.mouse_aim_assist);
     const float x=std::bit_cast<float>(REX_LOAD_U32(self+32));
     const float y=std::bit_cast<float>(REX_LOAD_U32(self+36));
     if (std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=4&&std::abs(y)<=4 &&
         epoch==fable2::worldthread::LoadEpoch() && ma::Allowed()) {
+      if (hop && hop_allowed && REX_LOAD_U32(self+60)==slot && HighlightedTarget(*mem,base,slot)==target) {
+        saved_dir=REX_LOAD_U64(self+256);
+        applied_dir=ma::PackStick(hop>0?1.0f:-1.0f,0);
+        saved_age=REX_LOAD_U32(self+160);
+        applied_age=std::max(saved_age,ma::WheelQueue::kHopAge);
+        REX_STORE_U64(self+256,applied_dir);
+        REX_STORE_U32(self+160,applied_age);
+        REX_STORE_U8(self+232,1);
+        hopped=true; hop_epoch=epoch;
+      }
       if (decision.release && !ReleaseHighlight(ctx,base,*mem,self,slot,target,epoch)) {
         ma::ResetPull(); decision={};
       }
@@ -147,6 +167,16 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   {
     ma::SearchScope search(search_owner,suppress,assist);
     __imp__AimCursorUpdate_827B80B0(ctx,base);
+  }
+  // Restore only fields still carrying our temporary values; preserve a native
+  // age reset or other change made by the original flick re-pick.
+  if (hopped && hop_epoch==fable2::worldthread::LoadEpoch() &&
+      fable2::mouselook::memory_ref().load(std::memory_order_acquire)==mem &&
+      CursorMapped(*mem,self) && MappedRange(*mem,self+160,4,true) &&
+      MappedRange(*mem,self+232,3,true) && MappedRange(*mem,self+256,8,true)) {
+    if (REX_LOAD_U8(self+232)==1) REX_STORE_U8(self+232,0);
+    if (REX_LOAD_U64(self+256)==applied_dir) REX_STORE_U64(self+256,saved_dir);
+    if (REX_LOAD_U32(self+160)==applied_age) REX_STORE_U32(self+160,saved_age);
   }
   // A successful pick owns the cursor. Otherwise undo only the small forward
   // displacement contributed by the synthetic stick, not the native clamp.

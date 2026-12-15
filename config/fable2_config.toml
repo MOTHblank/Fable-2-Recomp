@@ -98,6 +98,9 @@ mouse_aim_stickiness = 0.1
 mouse_aim_magnet_speed = 0.35
 # Native search radius/size weighting for mouse aim (0.5..8, 1 unchanged).
 mouse_aim_assist = 1.0
+# Wheel up/down hops right/left through native target selection.
+mouse_aim_wheel = true
+mouse_aim_hop_ms = 100 # minimum interval in ms (0..1000)
 
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick
