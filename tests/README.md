@@ -112,3 +112,12 @@ World markers toggle (`photo icons on/off`) uses the upstream state chain and
 restores only the same validated object's flag after the render call. Reset
 restores both visibility choices. Real game content and renderer validation
 are required to confirm fonts, icons, marker suppression and final layout.
+
+Photo color controls now target the optional upstream D3D12 post-gamma compute
+pass (Vulkan unchanged). Eight presets plus strength, exposure, saturation,
+contrast, gamma and warmth are session-local. The grade clears on expiry,
+focus loss and exit. Example: `photo grade 3 1 1 1 1 1 0` (Sepia). The
+Lionhead compressed icon path now decodes to bounded linear RGBA, rejects
+truncated or mismatched inputs and falls back to labels on failure. Synthetic
+codec tests cover raw BC3 and rejected payloads; actual Huffman GUI banks,
+GPU shader behavior, and full Windows builds need local validation.

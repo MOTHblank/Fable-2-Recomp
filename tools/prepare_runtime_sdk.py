@@ -22,6 +22,7 @@ SDK_PIN = "babc769a94be5618010abfd075ed84f3c2bc09f5"
 # replaces a *gitlink*, so "git apply --reverse --check" cannot verify the
 # whole patch on this fork even when the code is present.
 BAKED_SDK_PINS = {
+    "bef4e57acb523707d207185e22a6f4089ab8680c",  # D3D12 photo color grade and overlay exports
     "300551ba6517cd4f609dd69fb9b7c11606135f8a",  # Photo settings menu cursor routing
     "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
     "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
@@ -47,6 +48,7 @@ BAKED_SDK_PINS = {
 # do not try to apply the old downstream patches again. Verify each area so
 # a partial or edited SDK checkout still fails rather than silently drifting.
 BAKED_FOLLOWUP_PINS = {
+    "bef4e57acb523707d207185e22a6f4089ab8680c",  # D3D12 photo color grade and overlay exports
     "300551ba6517cd4f609dd69fb9b7c11606135f8a",  # Photo settings menu cursor routing
     "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
     "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
@@ -101,6 +103,7 @@ BAKED_FOLLOWUP_MARKERS = {
 # F6/graphics integration in our writable SDK fork (himdo PR #51 / SDK #4).
 # A missing renderer component must fail before a partially updated DLL is built.
 GRAPHICS_SDK_PINS = {
+    "bef4e57acb523707d207185e22a6f4089ab8680c",  # D3D12 photo color grade and overlay exports
     "300551ba6517cd4f609dd69fb9b7c11606135f8a",  # Photo settings menu cursor routing
     "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
     "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
@@ -118,6 +121,7 @@ GRAPHICS_SDK_PINS = {
     "b7bc6547efe1e14174d58ba2df0bbceda5036cd3",  # Ignore transition-only mouse motion for prompt ownership
 }
 NATIVE_PACING_PINS = {
+    "bef4e57acb523707d207185e22a6f4089ab8680c",  # D3D12 photo color grade and overlay exports
     "300551ba6517cd4f609dd69fb9b7c11606135f8a",  # Photo settings menu cursor routing
     "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
     "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
@@ -140,6 +144,7 @@ NATIVE_PACING_MARKERS = {
 }
 
 NATIVE_IO_PINS = {
+    "bef4e57acb523707d207185e22a6f4089ab8680c",  # D3D12 photo color grade and overlay exports
     "300551ba6517cd4f609dd69fb9b7c11606135f8a",  # Photo settings menu cursor routing
     "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
     "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
@@ -434,7 +439,7 @@ def main():
         print("Graphics effects, overlays and config saving integrated (verified).")
 
     if head in ("9094b83abbbedd7158c5be280f7fc583052ebc41",
-                "300551ba6517cd4f609dd69fb9b7c11606135f8a"):
+                "300551ba6517cd4f609dd69fb9b7c11606135f8a", "bef4e57acb523707d207185e22a6f4089ab8680c"):
         for relative, markers in {
             "include/rex/input/input_system.h": ("rex_poll_host_pad",),
             "src/input/input_system.cpp": ("rex_poll_host_pad",),
@@ -449,7 +454,7 @@ def main():
             if not all(marker in body for marker in markers):
                 fail(f"host camera SDK integration is incomplete: {relative}")
 
-    if head == "300551ba6517cd4f609dd69fb9b7c11606135f8a":
+    if head in ("300551ba6517cd4f609dd69fb9b7c11606135f8a", "bef4e57acb523707d207185e22a6f4089ab8680c"):
         for relative in ("include/rex/input/mnk/mnk_input_driver.h",
                          "src/input/mnk/mnk_input_driver.cpp",
                          "src/system/rexruntime.def"):
@@ -459,6 +464,20 @@ def main():
                 body = ""
             if "rex_set_host_camera_menu" not in body:
                 fail(f"host camera menu SDK integration is incomplete: {relative}")
+
+    if head == "bef4e57acb523707d207185e22a6f4089ab8680c":
+        for relative, markers in {
+            "src/system/rexruntime.def": ("rex_set_swap_color_grade", "?Selectable@ImGui", "?AddCustomRect@ImFontAtlas"),
+            "include/rex/ui/color_grade.h": ("SwapColorGrade",),
+            "src/ui/color_grade.cpp": ("rex_get_swap_color_grade",),
+            "src/graphics/d3d12/command_processor.cpp": ("color_grade_pipeline_", "rex_get_swap_color_grade"),
+        }.items():
+            try:
+                body = (source / relative).read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                body = ""
+            if not all(marker in body for marker in markers):
+                fail(f"photo color grade SDK integration is incomplete: {relative}")
 
     # Keep follow-up fixes idempotent on the pinned checkout and on approved
     # SDK forks which already bake in the original runtime fixes.

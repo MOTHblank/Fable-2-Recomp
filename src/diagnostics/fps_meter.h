@@ -151,6 +151,7 @@ extern "C" void MainRenderLoop_82B9CD68(PPCContext& ctx, uint8_t* base) {
   fable2::console::poll(ctx, base);
   // Main-menu mod item: keep the relabeled row's string cache fresh.
   fable2::modmenu::on_frame(base);
+  fable2::photomode::SyncPhotoGrade(fable2::worldthread::LoadEpoch(),fable2::photomode::photo_focused.load());
   const fable2::photomode::ScopedHud photo_hud;
   const fable2::photomode::ScopedWorldIcons photo_world_icons;
   __imp__MainRenderLoop_82B9CD68(ctx, base);

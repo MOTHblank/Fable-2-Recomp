@@ -623,6 +623,22 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
           mode=="hud"?pm::Freeze().SetHud(req.generation,epoch,now,W[2]=="on"):
           pm::Freeze().SetWorldIcons(req.generation,epoch,now,W[2]=="on");
       out("photo",ok?"setting updated":"no compatible photo session",!ok);
+    } else if (mode == "grade" && W.size()==9) {
+      pm::Grade grade{};
+      int64_t preset=0;
+      bool valid=parse_i(W[2],preset) && preset>=0 && preset<static_cast<int64_t>(pm::kFilters.size());
+      grade.preset=static_cast<unsigned>(preset);
+      float* values[]={&grade.strength,&grade.exposure,&grade.saturation,&grade.contrast,&grade.gamma,&grade.warmth};
+      for (size_t i=0;i<6&&valid;++i) {
+        double value=0;
+        valid=parse_f(W[i+3],value)&&std::isfinite(value)&&std::abs(value)<=4;
+        if (valid) *values[i]=static_cast<float>(value);
+      }
+      const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
+      const auto req=pm::Freeze().Get(epoch,now);
+      if (!valid || !pm::ValidGrade(grade)) out("photo","invalid grade; preset 0..7, strength exposure saturation contrast gamma warmth",true);
+      else if (!pm::Freeze().SetGrade(req.generation,epoch,now,grade)) out("photo","request freeze first",true);
+      else out("photo","D3D12 color grade requested (Vulkan not supported)");
     } else if (mode == "lens") {
       pm::Lens lens{};
       bool valid = W.size() >= 3 && W.size() <= 8;
@@ -680,7 +696,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth> | photo reset | photo off | photo status", true);
     }
     return true;
   }

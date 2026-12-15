@@ -92,6 +92,13 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           case Row::Strength: std::snprintf(value,sizeof value,"%.0f%%",l.strength*100); break;
           case Row::Roll: std::snprintf(value,sizeof value,"%.0f deg",req.adjustment.roll); break;
           case Row::Hud: std::snprintf(value,sizeof value,"%s",req.menu.hide_hud?"Hidden":"Visible"); break;
+          case Row::Filter: std::snprintf(value,sizeof value,"%s",kFilters[req.menu.grade.preset].name); break;
+          case Row::FilterStrength: std::snprintf(value,sizeof value,"%.0f%%",req.menu.grade.strength*100); break;
+          case Row::Exposure: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.exposure); break;
+          case Row::Saturation: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.saturation); break;
+          case Row::Contrast: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.contrast); break;
+          case Row::Gamma: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.gamma); break;
+          case Row::Warmth: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.warmth); break;
           case Row::WorldIcons: std::snprintf(value,sizeof value,"%s",req.menu.hide_world_icons?"Hidden":"Visible"); break;
           default: break;
         }
@@ -119,7 +126,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
         ImGui::PopID();
       }
       ImGui::Separator();
-      ImGui::TextWrapped("Original game artwork when available. HUD, markers and lens are experimental.");
+      ImGui::TextWrapped("Color filters: D3D12 only (requires typed UAV support). HUD, markers and lens are experimental.");
     }
     ImGui::End();
     ImGui::PopStyleColor(3);

@@ -1,6 +1,7 @@
 // Shared across app, world service and the existing XamInputGetState wrapper.
 #pragma once
 #include "photo_freeze_session.h"
+#include "photo_grade.h"
 #include "world_thread.h"
 #include <atomic>
 #include <rex/input/input_system.h>
@@ -53,6 +54,7 @@ inline void SetPhotoFocus(bool focused) {
   photo_focused.store(focused);
   if (!focused) {
     Freeze().StopInteractive();
+    ClearPhotoGrade();
     SetMenuRoute(false);
     SetRawRoute(false);
     photo_capture_pending.store(false);
