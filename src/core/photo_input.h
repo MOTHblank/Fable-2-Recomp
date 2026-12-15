@@ -103,7 +103,7 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
       ? std::chrono::duration<float>(now - previous).count() : 0.0f;
   previous_generation = generation;
   previous = now;
-  if (!photo_focused.load()) { Freeze().StopInteractive(); SetRawRoute(false); return; }
+  if (!photo_focused.load()) { Freeze().StopInteractive(); SyncPhotoInput(); return; }
   photo_capture_pending.store(true);
   SetRawRoute(true);
   const auto request = Freeze().Get(epoch,now);

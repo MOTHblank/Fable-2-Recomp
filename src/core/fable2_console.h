@@ -2011,9 +2011,16 @@ extern "C" void GameWorldState_Update_821D43D8(PPCContext& ctx, uint8_t* base) {
     // Never suppress a world update while a Lua dispatch is unacknowledged.
     auto& s = fable2::console::S();
     const uint64_t outstanding = s.step_inflight.load();
-    if ((outstanding == 0 || s.lua_done.load() == outstanding) &&
-        !s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0 &&
-        fable2::photomode::TryFreezeWorld(ctx, base)) return;
+    const bool lua_idle = (outstanding == 0 || s.lua_done.load() == outstanding) &&
+        !s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0;
+    if (lua_idle) {
+      if (fable2::photomode::TryFreezeWorld(ctx, base)) return;
+    } else {
+      // Do not leave interactive input isolated while normal simulation runs
+      // for Lua. Preserve the existing console-only freeze behavior.
+      fable2::photomode::Freeze().StopInteractive();
+      fable2::photomode::SyncPhotoInput();
+    }
   }
   __imp__GameWorldState_Update_821D43D8(ctx, base);
 }

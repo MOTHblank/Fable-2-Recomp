@@ -32,6 +32,9 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
     ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(0.96f,0.92f,0.82f,1));
     ImGui::PushStyleColor(ImGuiCol_Header,ImVec4(0.45f,0.31f,0.14f,0.8f));
     bool open = true;
+    const bool scroll_selection = last_generation_ != req.generation || last_selected_ != req.menu.selected;
+    last_generation_=req.generation;
+    last_selected_=req.menu.selected;
     const bool draw = ImGui::Begin("Photo Mode##fable_photo",&open,ImGuiWindowFlags_NoCollapse);
     if (draw) {
       ImGui::Text("World frozen  |  %.0fs remaining",seconds);
@@ -69,6 +72,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           ImGui::SameLine();
           if (ImGui::SmallButton("+")) Freeze().MenuEdit(req.generation,epoch,now,row,1);
         }
+        if (scroll_selection && req.menu.selected==i) ImGui::SetScrollHereY(0.5f);
         ImGui::PopID();
       }
       ImGui::Separator();
@@ -78,5 +82,8 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
     ImGui::PopStyleColor(3);
     if (!open) Freeze().MenuOpen(req.generation,epoch,now,false);
   }
+ private:
+  uint64_t last_generation_=0;
+  unsigned last_selected_=0;
 };
 } // namespace fable2::photomode

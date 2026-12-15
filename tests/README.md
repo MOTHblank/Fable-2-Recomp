@@ -96,3 +96,6 @@ style; game fonts, icon assets and capture controls are future batches.
 Native menu tests exercise edge detection, navigation, settings, movement
 isolation, reset and stale generation rejection. Windows integration and the
 visual effect of HUD suppression require in-game testing.
+
+Pending world-thread Lua work cancels interactive photo sessions before normal
+simulation resumes; it never leaves the player in the menu with input isolated.
