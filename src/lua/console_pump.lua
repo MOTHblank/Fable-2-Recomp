@@ -21,7 +21,7 @@ local function retire_old_scripts()
   -- Not rawget: the game provides GeneralScriptManager through _G's
   -- metatable, so a raw lookup finds nothing.
   local gsm = GeneralScriptManager
-  if type(gsm) ~= "table" then return 0 end
+  if type(gsm) ~= "table" then error("GeneralScriptManager is unavailable") end
   local removed = 0
   local node = rawget(gsm, "CurrentlyRunningScripts")
   local guard = 0
@@ -46,6 +46,8 @@ if ok and n > 0 then
   pcall(cprint, "[console] retired " .. n .. " old console/F5 script(s) restored from the save")
 elseif not ok then
   pcall(cprint, "[console] could not check for old console scripts: " .. tostring(n))
+  pcall(cprint, "[console] __f2 world init failed")
+  return
 end
 -- The sequence guard belongs to this Lua state. Do not reset it on retry:
 -- a delayed initializer must never allow an acknowledged command to run twice.

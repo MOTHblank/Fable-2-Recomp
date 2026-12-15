@@ -33,6 +33,7 @@
 
 #include "world_thread.h"
 #include "rex/cvar.h"
+#include <rex/logging/macros.h>
 #include "rex/ppc/context.h"  // PPCContext
 
 // Guest-memory helpers (defined in src/diagnostics/fable2_text_append.h, which
@@ -152,7 +153,7 @@ inline bool run_external(PPCContext& ctx, uint8_t* base, const std::string* path
   if (path.empty()) return false;
   if (!worldthread::InService()) {
     if (worldthread::FirstRefusal(path))
-      logline("[f5] refusing RunScript outside world service: %s\n", path.c_str());
+      REXSYS_WARN("[f5] refusing RunScript outside world service: {}", path);
     return false;
   }
   const uint32_t this_ptr = g_this.load();

@@ -45,6 +45,8 @@ class WorldThreadLuaTests(unittest.TestCase):
         self.assertIn("seq == s.step_inflight.load()", console)
         self.assertIn("step_wanted.compare_exchange_strong", console)
         self.assertIn("previous world-thread Lua command has not acknowledged", console)
+        self.assertIn("s.step_epoch.load() != worldthread::LoadEpoch()", console)
+        self.assertIn('body == "__f2 world init failed"', console)
 
     def test_load_notification_independent_of_logging(self):
         fit = read("src/core/fable2_fit_window_ui.h").split("inline void OnGamefaceMessage(", 1)[1]

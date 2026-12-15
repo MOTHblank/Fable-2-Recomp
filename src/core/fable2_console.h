@@ -141,6 +141,7 @@ struct State {
   std::atomic<bool> pump_install_wanted{false};
   std::atomic<uint64_t> step_wanted{0};
   std::atomic<uint64_t> step_inflight{0};
+  std::atomic<uint64_t> step_epoch{0};
   bool pump_requested = false;
   Clock::time_point pump_req_time{};
   std::string lua_pending;      // a Lua line held until the pump is ready
@@ -1534,7 +1535,8 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
 
   if (s.pump_install_wanted.load() && now >= next_init_try) {
     next_init_try = now + std::chrono::milliseconds(250);
-    if (s.pump_install_wanted.exchange(false) && !lua_ready()) {
+    if (s.pump_install_wanted.exchange(false) && !lua_ready() &&
+        s.pump_started_epoch.load() == 0) {
       s.pump_started_epoch.store(loaded + 1);
       const auto result = run_world_script(ctx, base, "scripts/recomp/console_pump.lua");
       if (result == ScriptResult::Refused) {
@@ -1549,15 +1551,20 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
   if (lua_ready()) {
     const uint64_t seq = s.step_wanted.exchange(0);
     if (seq != 0) {
-      const auto result = run_world_script(ctx, base, "scripts/recomp/console_step.lua");
-      if (result == ScriptResult::Refused) {
-        out("lua", "world thread refused the Lua command", true);
+      if (s.step_epoch.load() != worldthread::LoadEpoch()) {
+        out("lua", "queued Lua command cancelled because the game loaded another world", true);
         s.lua_done.store(seq);
+      } else {
+        const auto result = run_world_script(ctx, base, "scripts/recomp/console_step.lua");
+        if (result == ScriptResult::Refused) {
+          out("lua", "world thread refused the Lua command", true);
+          s.lua_done.store(seq);
+        }
+        // Uncertain dispatch remains in flight until the real acknowledgement.
       }
-      // Uncertain dispatch remains in flight until the real acknowledgement.
     }
     f5lua::poll_world(ctx, base);
-  } else if (!s.pump_install_wanted.load()) {
+  } else if (!s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0) {
     // F5 works independently of the developer console transport.
     f5lua::poll_world(ctx, base);
   }
@@ -1566,6 +1573,11 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
 // Publish one command for console_step.lua, never a persistent Lua coroutine.
 inline void dispatch_lua(const std::string& line) {
   State& s = S();
+  const uint64_t epoch = worldthread::LoadEpoch();
+  if (!lua_ready()) {
+    out("lua", "world changed before Lua command could be published", true);
+    return;
+  }
   const uint64_t outstanding = s.step_inflight.load();
   if (outstanding != 0 && s.lua_done.load() != outstanding) {
     out("lua", "previous world-thread Lua command has not acknowledged; not overwriting it", true);
@@ -1603,6 +1615,7 @@ inline void dispatch_lua(const std::string& line) {
   s.lua_done.store(0);
   s.lua_wait = true;
   s.lua_deadline = Clock::now() + std::chrono::seconds(30);
+  s.step_epoch.store(epoch);
   s.step_inflight.store(s.lua_seq);
   s.step_wanted.store(s.lua_seq);
 }
@@ -1914,6 +1927,12 @@ extern "C" void sub_82A19CD8(PPCContext& ctx, uint8_t* base) {
             static const std::string kTag = "[console] ";
             if (text.rfind(kTag, 0) == 0) {
               const std::string body = text.substr(kTag.size());
+              if (body == "__f2 world init failed") {
+                s.pump_started_epoch.store(0);
+                s.pump_install_wanted.store(false);
+                ctx.r3.u64 = 0;
+                return;
+              }
               if (body == "__f2 world ready") {
                 const uint64_t epoch = s.pump_started_epoch.exchange(0);
                 if (epoch == fable2::worldthread::LoadEpoch() + 1)
