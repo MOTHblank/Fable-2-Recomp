@@ -4,6 +4,8 @@
 #include "photo_input.h"
 #include "photo_mode_font.h"
 #include "photo_mode_icons.h"
+#include "photo_capture.h"
+#include <functional>
 #include <imgui.h>
 #include <rex/ui/imgui_dialog.h>
 #include <rex/cvar.h>
@@ -33,18 +35,40 @@ inline void PhotoPrompt(int icon,const char* fallback,const char* label,float px
 }
 class PhotoDialog final : public rex::ui::ImGuiDialog {
  public:
-  explicit PhotoDialog(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
+  using PresenterProvider=std::function<rex::ui::Presenter*()>;
+  PhotoDialog(rex::ui::ImGuiDrawer* drawer,PresenterProvider provider,std::filesystem::path folder)
+      : ImGuiDialog(drawer),provider_(std::move(provider)),folder_(std::move(folder)) {}
  protected:
   void OnDraw(ImGuiIO& io) override {
     const auto now = FreezeSession::Clock::now();
     const auto epoch = worldthread::LoadEpoch();
     const auto req = Freeze().Get(epoch,now);
     if (!req.active || !req.interactive || io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0) return;
+    if (status_generation_!=req.generation) { status_.clear(); status_generation_=req.generation; }
+    if (photo_focused.load()) {
+      const auto serial=Freeze().TakeShot(req.generation,epoch,now);
+      if (serial) {
+        bool ok=false;
+        try {
+          const auto path=NextPhotoPath(folder_);
+          const auto result=framecapture::CaptureGuestOutputToPath(provider_?provider_():nullptr,path,true);
+          ok=result.ok;
+          status_=ok?"Saved: "+Utf8Path(path.filename()):"Capture failed: "+result.error;
+        } catch (const std::exception& e) { status_=std::string("Capture failed: ")+e.what(); }
+        Freeze().FinishShot(req.generation,serial,worldthread::LoadEpoch(),FreezeSession::Clock::now(),ok);
+        return; // Next draw uses a fresh session snapshot.
+      }
+    }
+    DrawGuides(io.DisplaySize,req.menu.guide);
     const float seconds = std::max(0.0f,std::chrono::duration<float>(req.deadline-now).count());
     if (!req.menu.open) {
       auto* draw = ImGui::GetForegroundDrawList();
-      char hint[100];
-      std::snprintf(hint,sizeof hint,"PHOTO MODE   %.0fs  |  F10 / Back: settings  |  Esc / Start: exit",seconds);
+      char hint[160];
+      if (req.shots.Remaining()) {
+        const float countdown=std::max(0.0f,std::chrono::duration<float>(req.shots.Due()-now).count());
+        std::snprintf(hint,sizeof hint,"CAPTURE %.1fs  |  %d remaining  |  F10 / Back: settings",countdown,req.shots.Remaining());
+      } else std::snprintf(hint,sizeof hint,"PHOTO MODE %.0fs | F12 / X: capture | F10 / Back: settings | Esc / Start: exit",seconds);
+      if (!status_.empty()) PhotoText(draw,ImVec2(16,io.DisplaySize.y-56),18,IM_COL32(247,239,216,255),status_.c_str());
       PhotoText(draw,ImVec2(16,io.DisplaySize.y-32),18,IM_COL32(247,239,216,255),hint);
       return;
     }
@@ -79,7 +103,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       ImGui::Separator();
       for (unsigned i=0;i<kRowCount;++i) {
         const Row row=static_cast<Row>(i);
-        const bool action=i>=static_cast<unsigned>(Row::Reset);
+        const bool action=i>=static_cast<unsigned>(Row::Capture);
         ImGui::PushID(static_cast<int>(i));
         char value[64]{};
         const auto& l=req.lens;
@@ -99,6 +123,10 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           case Row::Contrast: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.contrast); break;
           case Row::Gamma: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.gamma); break;
           case Row::Warmth: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.warmth); break;
+          case Row::Guide: { constexpr const char* names[]={"Off","Thirds","Center","Frame"}; std::snprintf(value,sizeof value,"%s",names[static_cast<unsigned>(req.menu.guide)]); break; }
+          case Row::Delay: std::snprintf(value,sizeof value,"%ds",req.menu.shot.delay_seconds); break;
+          case Row::Burst: std::snprintf(value,sizeof value,"%d",req.menu.shot.count); break;
+          case Row::Interval: std::snprintf(value,sizeof value,"%.2fs",req.menu.shot.interval_ms/1000.0f); break;
           case Row::WorldIcons: std::snprintf(value,sizeof value,"%s",req.menu.hide_world_icons?"Hidden":"Visible"); break;
           default: break;
         }
@@ -107,7 +135,11 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
         const bool selected=req.menu.selected==i;
         const auto label_pos=ImGui::GetCursorScreenPos();
         if (ImGui::Selectable("##row",selected,0,ImVec2(label_width,px+4))) {
-          if (action) Freeze().MenuEdit(req.generation,epoch,now,row,1);
+          if (action) {
+            const bool ok=Freeze().MenuEdit(req.generation,epoch,now,row,1);
+            if (row==Row::Capture && !ok) status_="Capture already pending or insufficient session time";
+            if (row==Row::CancelShot && ok) status_="Capture cancelled";
+          }
           else Freeze().MenuSelect(req.generation,epoch,now,row);
         }
         auto* drawlist=ImGui::GetWindowDrawList();
@@ -126,13 +158,33 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
         ImGui::PopID();
       }
       ImGui::Separator();
-      ImGui::TextWrapped("Color filters: D3D12 only (requires typed UAV support). HUD, markers and lens are experimental.");
+      ImGui::TextWrapped("F12 / X: capture. Guides and host UI are not included in PNGs.");
+      const auto folder=Utf8Path(folder_);
+      ImGui::TextWrapped("Photos: %s",folder.c_str());
+      if (!status_.empty()) ImGui::TextWrapped("%s",status_.c_str());
+      ImGui::TextWrapped("Color filters: D3D12 only (requires typed UAV support).");
     }
     ImGui::End();
     ImGui::PopStyleColor(3);
     if (!open) Freeze().MenuOpen(req.generation,epoch,now,false);
   }
  private:
+  static void DrawGuides(ImVec2 size,Guide guide) {
+    if (guide==Guide::Off) return;
+    auto* d=ImGui::GetForegroundDrawList();
+    auto line=[&](float x,float y,float X,float Y) {
+      d->AddLine(ImVec2(x*size.x,y*size.y),ImVec2(X*size.x,Y*size.y),IM_COL32(0,0,0,120),3);
+      d->AddLine(ImVec2(x*size.x,y*size.y),ImVec2(X*size.x,Y*size.y),IM_COL32(245,235,210,180),1);
+    };
+    if (guide==Guide::Thirds) {
+      for(float p:{1.0f/3,2.0f/3}) { line(p,0,p,1); line(0,p,1,p); }
+    } else if (guide==Guide::Center) { line(.45f,.5f,.55f,.5f); line(.5f,.43f,.5f,.57f); }
+    else if (guide==Guide::Frame) { line(.05f,.05f,.95f,.05f); line(.95f,.05f,.95f,.95f); line(.95f,.95f,.05f,.95f); line(.05f,.95f,.05f,.05f); }
+  }
+  PresenterProvider provider_;
+  std::filesystem::path folder_;
+  std::string status_;
+  uint64_t status_generation_=0;
   uint64_t last_generation_=0;
   unsigned last_selected_=0;
 };

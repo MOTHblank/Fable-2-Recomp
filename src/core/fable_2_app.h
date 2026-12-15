@@ -143,7 +143,8 @@ class Fable2App : public rex::ReXApp {
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     prompt_overlay_ =
         std::make_unique<fable2::promptoverlay::PromptOverlayDialog>(drawer);
-    photo_dialog_ = std::make_unique<fable2::photomode::PhotoDialog>(drawer);
+    photo_dialog_ = std::make_unique<fable2::photomode::PhotoDialog>(drawer,
+        [this] { return GetWindowPresenter(window()); },user_data_root()/"screenshots");
   }
 
   // Emulate the Xbox 360 Xenos GPU. Two plugins are staged next to the exe:

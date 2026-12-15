@@ -121,3 +121,15 @@ Lionhead compressed icon path now decodes to bounded linear RGBA, rejects
 truncated or mismatched inputs and falls back to labels on failure. Synthetic
 codec tests cover raw BC3 and rejected payloads; actual Huffman GUI banks,
 GPU shader behavior, and full Windows builds need local validation.
+
+Photo capture: F12, controller X, or Take photo schedules a screenshot in
+an active interactive session. `photo shot 2 3 750` schedules a 2-second timer
+and three frames separated by at least 750 ms; `photo shot cancel` cancels
+remaining captures. All plans expire with the freeze session, no catch-up
+bursts or concurrent readbacks. The UI performs one blocking SDK capture per
+due frame; the presenter returns guest output (no host guides or menu).
+Files are written under the configured user-data root's screenshots directory
+(default saves/screenshots), with unique timestamp/suffix names and exclusive
+creation. Guides are drawn over the host display, not the exact letterboxed
+output rectangle. Screenshot dimensions/stride are validated, PNG CRC tables
+are thread-safe, and Windows uses native wide paths. No SDK changes.

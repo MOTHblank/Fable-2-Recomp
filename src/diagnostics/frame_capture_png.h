@@ -1,6 +1,7 @@
 // SDK-independent RGB PNG encoder for guest screenshots.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -19,18 +20,21 @@ inline void PutBE32(std::vector<uint8_t>& o, uint32_t v) {
   o.push_back(static_cast<uint8_t>(v));
 }
 
-inline uint32_t Crc32(const uint8_t* d, size_t n) {
-  static uint32_t table[256];
-  static bool init = false;
-  if (!init) {
-    for (int i = 0; i < 256; ++i) {
-      uint32_t c = static_cast<uint32_t>(i);
-      for (int k = 0; k < 8; ++k)
-        c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-      table[i] = c;
+inline const std::array<uint32_t,256>& CrcTable() {
+  static constexpr auto table=[] {
+    std::array<uint32_t,256> result{};
+    for (uint32_t i=0;i<256;++i) {
+      uint32_t c=i;
+      for(int k=0;k<8;++k) c=(c&1u)?(0xEDB88320u^(c>>1)):(c>>1);
+      result[i]=c;
     }
-    init = true;
-  }
+    return result;
+  }();
+  return table;
+}
+
+inline uint32_t Crc32(const uint8_t* d, size_t n) {
+  const auto& table = CrcTable();
   uint32_t c = 0xFFFFFFFFu;
   for (size_t i = 0; i < n; ++i)
     c = table[(c ^ d[i]) & 0xFFu] ^ (c >> 8);
@@ -54,17 +58,7 @@ inline void PngChunk(std::vector<uint8_t>& out, const char type[4],
   if (n > 0) out.insert(out.end(), data, data + n);
   // CRC covers type + data.
   uint32_t crc = 0xFFFFFFFFu;
-  static uint32_t table[256];
-  static bool init = false;
-  if (!init) {
-    for (int i = 0; i < 256; ++i) {
-      uint32_t c = static_cast<uint32_t>(i);
-      for (int k = 0; k < 8; ++k)
-        c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-      table[i] = c;
-    }
-    init = true;
-  }
+  const auto& table = CrcTable();
   auto crcb = [&](uint8_t x) {
     crc = table[(crc ^ x) & 0xFFu] ^ (crc >> 8);
   };
@@ -75,8 +69,9 @@ inline void PngChunk(std::vector<uint8_t>& out, const char type[4],
 
 // Encode `w` x `h` 24-bit RGB pixels as a PNG (stored / uncompressed deflate).
 // Parent directories are created. Returns false on write failure.
-inline bool WritePngRgb(const std::string& utf8_path, int w, int h,
-                        const uint8_t* rgb) {
+inline bool WritePngRgb(const std::filesystem::path& out, int w, int h,
+                        const uint8_t* rgb, bool exclusive=false) {
+  if (!rgb || w<1 || h<1 || w>8192 || h>8192 || uint64_t(w)*h>16777216u) return false;
   // 1) Filtered scanlines: each row is a filter byte (0 = None) + w*3 bytes.
   std::vector<uint8_t> filt;
   filt.reserve(static_cast<size_t>(h) * (1 + static_cast<size_t>(w) * 3));
@@ -126,14 +121,18 @@ inline bool WritePngRgb(const std::string& utf8_path, int w, int h,
 
   // 4) Write to disk (creating parent directories).
   std::error_code ec;
-  std::filesystem::path out(utf8_path);
-  if (out.has_parent_path())
-    std::filesystem::create_directories(out.parent_path(), ec);
-  std::FILE* f = std::fopen(utf8_path.c_str(), "wb");
+  if (out.has_parent_path()) std::filesystem::create_directories(out.parent_path(),ec);
+  if (ec) return false;
+#ifdef _WIN32
+  std::FILE* f = _wfopen(out.c_str(), exclusive?L"wbx":L"wb");
+#else
+  std::FILE* f = std::fopen(out.c_str(),exclusive?"wbx":"wb");
+#endif
   if (!f) return false;
   const bool wrote =
       std::fwrite(png.data(), 1, png.size(), f) == png.size();
   const bool closed = std::fclose(f) == 0;
+  if ((!wrote || !closed) && exclusive) std::filesystem::remove(out,ec);
   return wrote && closed;
 }
 

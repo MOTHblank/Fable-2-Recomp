@@ -76,7 +76,8 @@ inline std::array<std::string, kNames.size()> Translate(std::string_view map,
           input_detail::ToUpper(key) != input_detail::ToUpper(reserved_key) &&
           input_detail::ToUpper(key) != "F5" &&
           input_detail::ToUpper(key) != "F8" &&
-          input_detail::ToUpper(key) != "F10") {
+          input_detail::ToUpper(key) != "F10" &&
+          input_detail::ToUpper(key) != "F12") {
         input_detail::Mapping mapping{};
         input_detail::FillGuestTarget(mapping, guest);
         int target = TargetIndex(mapping);

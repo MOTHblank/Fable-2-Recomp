@@ -3,18 +3,22 @@
 #include "photo_input_math.h"
 #include "photo_lens.h"
 #include "photo_grade_math.h"
+#include "photo_shot_plan.h"
 #include <array>
 namespace fable2::photomode {
-enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Reset, Fly, Exit, Count };
+enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Guide, Delay, Burst, Interval, Capture, CancelShot, Reset, Fly, Exit, Count };
 inline constexpr unsigned kRowCount = static_cast<unsigned>(Row::Count);
 inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Field of view", "Depth of field", "Focus distance", "Focus range",
   "Focus falloff", "Blur strength", "Camera roll", "Game HUD", "World markers",
   "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Warmth",
-  "Reset photo settings", "Resume camera movement", "Exit photo mode"
+  "Composition guide", "Timer (seconds)", "Burst count", "Burst interval",
+  "Take photo", "Cancel capture", "Reset photo settings", "Resume camera movement", "Exit photo mode"
 };
 struct Menu {
   Grade grade{};
+  ShotSettings shot{};
+  Guide guide=Guide::Off;
   bool open = false;
   bool hide_hud = false;
   bool hide_world_icons = false;
@@ -22,7 +26,7 @@ struct Menu {
   unsigned selected = 0;
   uint16_t previous_buttons = 0;
 };
-enum class MenuResult { None, Exit };
+enum class MenuResult { None, Exit, Capture, CancelShot };
 inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int direction) {
   if (static_cast<unsigned>(row) >= kRowCount || direction == 0) return MenuResult::None;
   const float d = direction > 0 ? 1.0f : -1.0f;
@@ -44,7 +48,13 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::Contrast: m.grade.contrast=std::clamp(m.grade.contrast+d*0.1f,0.25f,2.0f); break;
     case Row::Gamma: m.grade.gamma=std::clamp(m.grade.gamma+d*0.1f,0.25f,3.0f); break;
     case Row::Warmth: m.grade.warmth=std::clamp(m.grade.warmth+d*0.1f,-1.0f,1.0f); break;
-    case Row::Reset: m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; break;
+    case Row::Guide: m.guide=static_cast<Guide>((static_cast<unsigned>(m.guide)+(direction>0?1u:3u))%4u); break;
+    case Row::Delay: m.shot.delay_seconds=std::clamp(m.shot.delay_seconds+(direction>0?1:-1),0,10); break;
+    case Row::Burst: m.shot.count=std::clamp(m.shot.count+(direction>0?1:-1),1,5); break;
+    case Row::Interval: m.shot.interval_ms=std::clamp(m.shot.interval_ms+(direction>0?250:-250),500,2000); break;
+    case Row::Capture: return MenuResult::Capture;
+    case Row::CancelShot: return MenuResult::CancelShot;
+    case Row::Reset: m.shot={}; m.guide=Guide::Off; m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; break;
     case Row::Fly: m.open = false; m.wait_neutral = true; break;
     case Row::Exit: return MenuResult::Exit;
     default: break;
@@ -56,7 +66,7 @@ inline void SetMenuOpen(Menu& m, bool open) {
 }
 // Consume pad motion while menu is open or until controls are released after
 // closing it. Back toggles; D-pad selects/adjusts; A activates the current row.
-struct MenuPadResult { bool consume = false; bool exit = false; };
+struct MenuPadResult { bool consume = false; bool exit = false; MenuResult action=MenuResult::None; };
 inline MenuPadResult Navigate(Menu& m, Adjustment& a, Lens& l, Pad p) {
   const uint16_t pressed = p.buttons & ~m.previous_buttons;
   m.previous_buttons = p.buttons;
@@ -65,14 +75,16 @@ inline MenuPadResult Navigate(Menu& m, Adjustment& a, Lens& l, Pad p) {
     if (Neutral(p)) m.wait_neutral = false;
     return {true,false};
   }
+  if (pressed & 0x4000) return {true,false,MenuResult::Capture}; // X / mapped key
   if (!m.open) return {};
   if (pressed & 0x0001) m.selected = (m.selected+kRowCount-1)%kRowCount;
   if (pressed & 0x0002) m.selected = (m.selected+1)%kRowCount;
   const int direction = (pressed & (0x0008|0x1000)) ? 1 : (pressed & 0x0004) ? -1 : 0;
   const auto row = static_cast<Row>(m.selected);
   // Left/right changes values; actions require explicit A, not a stray arrow.
-  if (m.selected >= static_cast<unsigned>(Row::Reset) && !(pressed & 0x1000))
+  if (m.selected >= static_cast<unsigned>(Row::Capture) && !(pressed & 0x1000))
     return {true,false};
-  return {true,EditRow(m,a,l,row,direction)==MenuResult::Exit};
+  const auto action=EditRow(m,a,l,row,direction);
+  return {true,action==MenuResult::Exit,action};
 }
 } // namespace fable2::photomode
