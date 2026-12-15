@@ -487,6 +487,7 @@ public partial class MainWindow : Window
         if (MouseDeadzoneSlider is not null) MouseDeadzoneSlider.IsEnabled = true;
         if (MouseDeadzoneBox is not null) MouseDeadzoneBox.IsEnabled = true;
         if (MouseFlickBufferSlider is not null) MouseFlickBufferSlider.IsEnabled = nativeMode;
+        RefreshMouseAimStatus();
         if (!_loading) RefreshSummary(markDirty: true);
     }
 
@@ -888,6 +889,7 @@ public partial class MainWindow : Window
             MouseCameraDiagnosticsCheck.IsChecked = _advanced.MouseCameraDiagnostics;
             SelectByTag(MouseCameraModeCombo, _advanced.MouseDirectLook ? "direct" : "native");
             MouseInvertYCheck.IsChecked = _advanced.MouseInvertY;
+            PopulateMouseAim(_advanced);
             MouseVerticalSensitivitySlider.Value = _advanced.MouseLookScaleY;
             MouseVerticalSensitivityBox.Text = _advanced.MouseLookScaleY.ToString(CultureInfo.InvariantCulture);
             MouseFlickBufferSlider.Value = _advanced.MouseFlickBufferPolls;
@@ -1361,6 +1363,68 @@ public partial class MainWindow : Window
         }
     }
 
+    private void MouseAimModeChanged(object sender, RoutedEventArgs e) => RefreshMouseAimStatus();
+
+    private void RefreshMouseAimStatus()
+    {
+        if (MouseAimStatus is null || MouseDirectAimCheck is null ||
+            MouseLookCheck is null || MouseCameraModeCombo is null) return;
+        MouseAimStatus.Text = MouseDirectAimCheck.IsChecked != true ? "Disabled."
+            : MouseLookCheck.IsChecked != true || SelectedTag(MouseCameraModeCombo) != "direct"
+                ? "Configured, but inactive until Mouse look and Direct camera mode are enabled."
+                : "Enabled on next launch (experimental).";
+    }
+
+    private void PopulateMouseAim(Fable2ConfigValues values)
+    {
+        MouseDirectAimCheck.IsChecked = values.MouseDirectAim;
+        MouseAimSensBox.Text = values.MouseAimSens.ToString(CultureInfo.InvariantCulture);
+        MouseAimYRatioBox.Text = values.MouseAimYRatio.ToString(CultureInfo.InvariantCulture);
+        MouseAimInvertYCheck.IsChecked = values.MouseAimInvertY;
+        MouseAimReleaseCheck.IsChecked = values.MouseAimRelease;
+        MouseAimStickinessBox.Text = values.MouseAimStickiness.ToString(CultureInfo.InvariantCulture);
+        MouseAimMagnetSpeedBox.Text = values.MouseAimMagnetSpeed.ToString(CultureInfo.InvariantCulture);
+        MouseAimAssistBox.Text = values.MouseAimAssist.ToString(CultureInfo.InvariantCulture);
+        MouseAimWheelCheck.IsChecked = values.MouseAimWheel;
+        MouseAimHopMsBox.Text = values.MouseAimHopMs.ToString(CultureInfo.InvariantCulture);
+        MouseAimSuppressKeyboardSticksCheck.IsChecked = values.MouseAimSuppressKeyboardSticks;
+        RefreshMouseAimStatus();
+    }
+
+    private void ResetMouseAimClicked(object sender, RoutedEventArgs e) =>
+        PopulateMouseAim(new Fable2ConfigValues());
+
+    private static double ReadAimDouble(string text, string label, double min, double max)
+    {
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
+            !double.IsFinite(value) || value < min || value > max)
+            throw new ArgumentException($"{label}: enter a number from {min.ToString(CultureInfo.InvariantCulture)} to {max.ToString(CultureInfo.InvariantCulture)}.");
+        return value;
+    }
+
+    private static int ReadAimInt(string text, string label, int min, int max)
+    {
+        if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ||
+            value < min || value > max)
+            throw new ArgumentException($"{label}: enter a whole number from {min} to {max}.");
+        return value;
+    }
+
+    private void CollectMouseAim(Fable2ConfigValues values)
+    {
+        values.MouseDirectAim = MouseDirectAimCheck.IsChecked == true;
+        values.MouseAimSens = ReadAimDouble(MouseAimSensBox.Text, "Reticle sensitivity (units / pixel)", 0.00001, 0.01);
+        values.MouseAimYRatio = ReadAimDouble(MouseAimYRatioBox.Text, "Vertical sensitivity ratio", 0.1, 4);
+        values.MouseAimInvertY = MouseAimInvertYCheck.IsChecked == true;
+        values.MouseAimRelease = MouseAimReleaseCheck.IsChecked == true;
+        values.MouseAimStickiness = ReadAimDouble(MouseAimStickinessBox.Text, "Target stickiness (cursor units)", 0, 0.5);
+        values.MouseAimMagnetSpeed = ReadAimDouble(MouseAimMagnetSpeedBox.Text, "Magnetism speed (units / second; 0 = off)", 0, 5);
+        values.MouseAimAssist = ReadAimDouble(MouseAimAssistBox.Text, "Aim assist multiplier (1 = native)", 0.5, 8);
+        values.MouseAimWheel = MouseAimWheelCheck.IsChecked == true;
+        values.MouseAimHopMs = ReadAimInt(MouseAimHopMsBox.Text, "Minimum switching interval (ms)", 0, 1000);
+        values.MouseAimSuppressKeyboardSticks = MouseAimSuppressKeyboardSticksCheck.IsChecked == true;
+    }
+
     private void SaveAdvancedClicked(object sender, RoutedEventArgs e)
     {
         if (_executableDirectory is null)
@@ -1387,6 +1451,7 @@ public partial class MainWindow : Window
             // Validate the full binding map before changing any config file.
             _advanced.KeyboardGamepadMap = CollectKeybinds();
             CollectPatches();
+            CollectMouseAim(_advanced);
             Fable2ConfigFile.Write(path, _advanced);
             AdvancedStatusText.Text = $"Saved {Path.GetFileName(path)}.";
         }

@@ -24,6 +24,17 @@ public class Fable2ConfigValues
     public string KeyboardGamepadMap { get; set; } = DefaultKeyboardGamepadMap;
     public bool MouseLook { get; set; } = true;
     public bool MouseDirectLook { get; set; } = false;
+    public bool MouseDirectAim { get; set; } = false;
+    public double MouseAimSens { get; set; } = 0.0007;
+    public double MouseAimYRatio { get; set; } = 1.0;
+    public bool MouseAimInvertY { get; set; } = false;
+    public bool MouseAimRelease { get; set; } = true;
+    public double MouseAimStickiness { get; set; } = 0.1;
+    public double MouseAimMagnetSpeed { get; set; } = 0.35;
+    public double MouseAimAssist { get; set; } = 1.0;
+    public bool MouseAimWheel { get; set; } = true;
+    public int MouseAimHopMs { get; set; } = 100;
+    public bool MouseAimSuppressKeyboardSticks { get; set; } = true;
     public bool MouseCameraDiagnostics { get; set; } = false;
     public int MouseLookScale { get; set; } = 256;  // range 1..4096 (cvar constraint)
     public int MouseLookScaleY { get; set; } = 256;
@@ -145,6 +156,17 @@ public static class Fable2ConfigFile
                     if (key == "keyboard_gamepad_map") values.KeyboardGamepadMap = Unquote(rawValue);
                     else if (key == "mouse_look") values.MouseLook = ParseBool(rawValue, values.MouseLook);
                     else if (key == "mouse_direct_look") values.MouseDirectLook = ParseBool(rawValue, values.MouseDirectLook);
+                    else if (key == "mouse_direct_aim") values.MouseDirectAim = ParseBool(rawValue, values.MouseDirectAim);
+                    else if (key == "mouse_aim_sens") values.MouseAimSens = ParseAimDouble(rawValue, 0.0007, 0.00001, 0.01, clamp: false);
+                    else if (key == "mouse_aim_y_ratio") values.MouseAimYRatio = ParseAimDouble(rawValue, 1.0, 0.1, 4, clamp: false);
+                    else if (key == "mouse_aim_invert_y") values.MouseAimInvertY = ParseBool(rawValue, values.MouseAimInvertY);
+                    else if (key == "mouse_aim_release") values.MouseAimRelease = ParseBool(rawValue, values.MouseAimRelease);
+                    else if (key == "mouse_aim_stickiness") values.MouseAimStickiness = ParseAimDouble(rawValue, 0.1, 0, 0.5, clamp: true);
+                    else if (key == "mouse_aim_magnet_speed") values.MouseAimMagnetSpeed = ParseAimDouble(rawValue, 0.35, 0, 5, clamp: true);
+                    else if (key == "mouse_aim_assist") values.MouseAimAssist = ParseAimDouble(rawValue, 1.0, 0.5, 8, clamp: true, positiveOnly: true);
+                    else if (key == "mouse_aim_wheel") values.MouseAimWheel = ParseBool(rawValue, values.MouseAimWheel);
+                    else if (key == "mouse_aim_hop_ms") values.MouseAimHopMs = ParseBoundedInt(rawValue, 100, 0, 1000);
+                    else if (key == "mouse_aim_suppress_keyboard_sticks") values.MouseAimSuppressKeyboardSticks = ParseBool(rawValue, values.MouseAimSuppressKeyboardSticks);
                     else if (key == "mouse_look_camera_diag") values.MouseCameraDiagnostics = ParseBool(rawValue, values.MouseCameraDiagnostics);
                     else if (key == "mouse_look_scale") values.MouseLookScale = ParseInt(rawValue, values.MouseLookScale);
                     else if (key == "mouse_look_scale_y")
@@ -203,6 +225,17 @@ public static class Fable2ConfigFile
             ("input", "keyboard_gamepad_map", Quote(values.KeyboardGamepadMap)),
             ("input", "mouse_look", values.MouseLook ? "true" : "false"),
             ("input", "mouse_direct_look", values.MouseDirectLook ? "true" : "false"),
+            ("input", "mouse_direct_aim", values.MouseDirectAim ? "true" : "false"),
+            ("input", "mouse_aim_sens", FormatAimDouble(values.MouseAimSens, 0.0007, 0.00001, 0.01, clamp: false)),
+            ("input", "mouse_aim_y_ratio", FormatAimDouble(values.MouseAimYRatio, 1.0, 0.1, 4, clamp: false)),
+            ("input", "mouse_aim_invert_y", values.MouseAimInvertY ? "true" : "false"),
+            ("input", "mouse_aim_release", values.MouseAimRelease ? "true" : "false"),
+            ("input", "mouse_aim_stickiness", FormatAimDouble(values.MouseAimStickiness, 0.1, 0, 0.5, clamp: true)),
+            ("input", "mouse_aim_magnet_speed", FormatAimDouble(values.MouseAimMagnetSpeed, 0.35, 0, 5, clamp: true)),
+            ("input", "mouse_aim_assist", FormatAimDouble(values.MouseAimAssist, 1.0, 0.5, 8, clamp: true, positiveOnly: true)),
+            ("input", "mouse_aim_wheel", values.MouseAimWheel ? "true" : "false"),
+            ("input", "mouse_aim_hop_ms", Math.Clamp(values.MouseAimHopMs, 0, 1000).ToString(CultureInfo.InvariantCulture)),
+            ("input", "mouse_aim_suppress_keyboard_sticks", values.MouseAimSuppressKeyboardSticks ? "true" : "false"),
             ("input", "mouse_look_camera_diag", values.MouseCameraDiagnostics ? "true" : "false"),
             ("input", "mouse_look_scale", values.MouseLookScale.ToString(CultureInfo.InvariantCulture)),
             ("input", "mouse_look_scale_y", Math.Clamp(values.MouseLookScaleY, 1, 4096).ToString(CultureInfo.InvariantCulture)),
@@ -368,6 +401,37 @@ public static class Fable2ConfigFile
     {
         return int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture,
             out int parsed) ? parsed : fallback;
+    }
+
+    // Match native aim setting normalization, including non-finite fallback.
+    private static double NormalizeAimDouble(double value, double fallback,
+        double min, double max, bool clamp, bool positiveOnly = false)
+    {
+        if (!double.IsFinite(value) || (positiveOnly && value <= 0)) return fallback;
+        if (clamp) return Math.Clamp(value, min, max);
+        return value >= min && value <= max ? value : fallback;
+    }
+
+    private static double ParseAimDouble(string text, double fallback, double min,
+        double max, bool clamp, bool positiveOnly = false)
+    {
+        return double.TryParse(text.Replace("_", ""), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out double value)
+            ? NormalizeAimDouble(value, fallback, min, max, clamp, positiveOnly)
+            : fallback;
+    }
+
+    private static int ParseBoundedInt(string text, int fallback, int min, int max) =>
+        long.TryParse(text.Replace("_", ""), NumberStyles.Integer, CultureInfo.InvariantCulture,
+            out long value) ? (int)Math.Clamp(value, min, max) : fallback;
+
+    private static string FormatAimDouble(double value, double fallback, double min,
+        double max, bool clamp, bool positiveOnly = false)
+    {
+        string text = NormalizeAimDouble(value, fallback, min, max, clamp, positiveOnly)
+            .ToString("R", CultureInfo.InvariantCulture);
+        // Keep decimal settings unambiguously floating point in TOML.
+        return text.Contains('.') || text.Contains('E') || text.Contains('e') ? text : text + ".0";
     }
 
     private static string Quote(string value)

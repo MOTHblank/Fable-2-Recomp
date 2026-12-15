@@ -43,6 +43,7 @@ separate from the engine's `fable_2.toml`):
 - **Keybinds** — the keyboard→gamepad map as a list of editable rows (host key
   → guest input, with add/remove). Mouse look (via the gamepad right-stick path) and mouse sensitivity are also
   here.
+- **Ranged mouse aim** — experimental single-player opt-in, independent reticle sensitivity and vertical ratio, inversion, keyboard-stick suppression, target release, stickiness, magnetism, assist multiplier, wheel switching and hop interval. Requires Mouse look and Direct camera mode; target selection adjustments also require target release. Disabled by default. The launcher displays inactive preferences without changing camera mode and supports resetting only ranged-aim settings. Save and restart to apply.
 - **Patches** — a checkbox per recomp-level patch (unlock website/CE, skip
   intro videos, disable motion blur, realtime texture morphing, hero/dog
   texture readback, dog-fur depth bias).
