@@ -81,10 +81,10 @@ class FreezeSession {
     if (token && request_.generation==token &&
         request_.expression.phase==ExpressionPhase::Queued) request_.expression={};
   }
-  bool CanRunExpression(uint64_t seq,uint64_t epoch,Clock::time_point now) {
+  bool CanRunExpression(uint64_t seq,uint64_t epoch,Clock::time_point now,uint32_t world) {
     std::lock_guard lock(mu_);
     Expire(epoch,now);
-    return request_.active && request_.interactive && request_.expression.CanRun(seq,now);
+    return request_.active && request_.interactive && world && request_.world==world && request_.expression.CanRun(seq,now);
   }
   void TickExpression(uint64_t epoch,Clock::time_point now,uint64_t done,uint64_t success) {
     std::lock_guard lock(mu_);

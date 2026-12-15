@@ -273,8 +273,8 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
     TickPhotoInput(request.generation, epoch);
     const auto current=Freeze().Get(epoch, FreezeSession::Clock::now());
     if (current.generation != request.generation) return false;
-    // Only an acknowledged, successful expression gets a bounded simulation
-    // window. Input stays isolated; normal gameplay camera runs during it.
+    // Allow up to one second for the owned Lua dispatch to acknowledge,
+    // then the requested hold only after success. Input stays isolated.
     if (current.expression.Thaw() || current.expression.phase==ExpressionPhase::Awaiting) return false;
   }
   scratch.r3.u64 = cameras;

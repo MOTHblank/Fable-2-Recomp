@@ -1679,8 +1679,15 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
   if (lua_ready()) {
     const uint64_t seq = s.step_wanted.exchange(0);
     if (seq != 0) {
-      if (s.photo_step_seq.load()==seq && !fable2::photomode::Freeze().CanRunExpression(seq,loaded,Clock::now())) {
-        s.lua_done.store(seq); // Cancelled or expired before claim; do not execute.
+      bool photo_valid=true;
+      if (s.photo_step_seq.load()==seq) {
+        auto* mem=mouselook::memory_ref().load(std::memory_order_acquire);
+        uint32_t subsystem=0;
+        photo_valid=fable2::photomode::Freeze().CanRunExpression(seq,loaded,Clock::now(),ctx.r3.u32) &&
+            mem && fable2::photomode::freeze_detail::CameraSubsystem(*mem,ctx.r3.u32,subsystem);
+      }
+      if (!photo_valid) {
+        s.lua_done.store(seq); // Cancelled, expired, or wrong world; do not execute.
       } else if (s.step_epoch.load() != worldthread::LoadEpoch()) {
         out("lua", "queued Lua command cancelled because the game loaded another world", true);
         s.lua_done.store(seq);
