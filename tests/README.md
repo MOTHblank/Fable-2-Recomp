@@ -24,3 +24,6 @@ and a dump path to the launcher tests, for local checks. Never commit these inpu
 World-thread Lua contract tests check the named world hook, the runtime scope,
 render-side request publication, and one-shot console scripts. In-game tests
 must cover F5, repeated commands, old-save migration, alt-tab and load cycles.
+
+The main-loop frame-time window test uses synthetic timestamps to check
+five-second reporting, 1% lows, worst intervals, hitches, and clock edges.

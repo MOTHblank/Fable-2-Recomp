@@ -116,9 +116,12 @@ same key.
 
 `src/diagnostics/fps_meter.h` (included from main.cpp): strong override of the weak
 recompiled `MainRenderLoop_82B9CD68` (0x82B9CD68, main loop, one call per frame; renamed from `sub_82B9CD68`) that counts
-invocations in 5 s windows and appends `mainloop rate=NN.N/s` to
-`fps_meter.log` next to the exe. Forward-only (counts, then calls the
-original `__imp__` entry). Enabled with `FABLE2_FPS_METER=1`.
+records intervals in 5 s windows and appends one line per completed window to
+`fps_meter.log` next to the exe. Includes wall-clock time, elapsed seconds,
+`mainloop rate=NN.N/s`, `low1%` (inverse mean of the slowest 1% of frame
+intervals), `worst` in milliseconds, and `hitches>50ms`. These measure
+main-loop cadence, not GPU/presentation timing. The original guest entry
+and existing render hooks are preserved. Enabled with `FABLE2_FPS_METER=1`.
 
 ## Follow-ups
 
