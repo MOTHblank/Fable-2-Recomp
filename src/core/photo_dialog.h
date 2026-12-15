@@ -64,6 +64,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
         return; // Next draw uses a fresh session snapshot.
       }
     }
+    DrawCinemaBars(io.DisplaySize,req.menu.cinema);
     DrawGuides(io.DisplaySize,req.menu.guide);
     const float seconds = std::max(0.0f,std::chrono::duration<float>(req.deadline-now).count());
     if (!req.menu.open) {
@@ -134,6 +135,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           case Row::ExpressionHold: std::snprintf(value,sizeof value,"%.1fs",req.menu.expression_hold_ms/1000.0f); break;
           case Row::TimeOfDay: { const int m=req.menu.environment.minutes; if (m<0) std::snprintf(value,sizeof value,"Game"); else std::snprintf(value,sizeof value,"%02d:%02d",m/60,m%60); break; }
           case Row::Guide: { constexpr const char* names[]={"Off","Thirds","Center","Frame"}; std::snprintf(value,sizeof value,"%s",names[static_cast<unsigned>(req.menu.guide)]); break; }
+          case Row::Cinema: std::snprintf(value,sizeof value,"%s",kCinemaBarLabels[static_cast<unsigned>(req.menu.cinema)]); break;
           case Row::Delay: std::snprintf(value,sizeof value,"%ds",req.menu.shot.delay_seconds); break;
           case Row::Burst: std::snprintf(value,sizeof value,"%d",req.menu.shot.count); break;
           case Row::Interval: std::snprintf(value,sizeof value,"%.2fs",req.menu.shot.interval_ms/1000.0f); break;
@@ -174,7 +176,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       if (req.expression.Busy()) ImGui::TextWrapped("Expression preview: %s",req.expression.Thaw()?"world temporarily running":"waiting for world Lua");
       ImGui::TextWrapped("Expressions must already be learned; the world advances briefly while posing.");
       ImGui::TextWrapped("Environment preview is experimental; weather scales existing effects. Time requires the mapped guest clock and theme functions.");
-      ImGui::TextWrapped("F12 / X: capture. Guides and host UI are not included in PNGs.");
+      ImGui::TextWrapped("F12 / X: capture. Guides, cinema bars and host UI are not included in PNGs.");
       const auto folder=Utf8Path(folder_);
       ImGui::TextWrapped("Photos: %s",folder.c_str());
 #ifdef _WIN32
@@ -193,6 +195,13 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
     if (!open) Freeze().MenuOpen(req.generation,epoch,now,false);
   }
  private:
+  static void DrawCinemaBars(ImVec2 size,CinemaBars cinema) {
+    const float bar=CinemaBarHeight(cinema,size.x,size.y);
+    if (bar<=0) return;
+    auto* draw=ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(ImVec2(0,0),ImVec2(size.x,bar),IM_COL32(0,0,0,255));
+    draw->AddRectFilled(ImVec2(0,size.y-bar),size,IM_COL32(0,0,0,255));
+  }
   static void DrawGuides(ImVec2 size,Guide guide) {
     if (guide==Guide::Off) return;
     auto* d=ImGui::GetForegroundDrawList();

@@ -427,10 +427,12 @@ inline void ApplyPhotoEnvironment(PPCContext& ctx,uint8_t* base,
   }
   for(size_t i=0;i<lease.fields.size();++i) {
     auto& word=lease.fields[i];
+    const float factor=settings.factors[static_cast<unsigned>(kThemeFields[i].channel)];
+    if (!NeedsThemeField(word.owned,factor)) continue;
     uint32_t addr=0,cur=0,value=0;
     if (FieldAddress(current,i,addr) && freeze_detail::Writable(*mem,addr) &&
         freeze_detail::ReadWord(*mem,addr,cur) &&
-        word.Scale(cur,settings.factors[static_cast<unsigned>(kThemeFields[i].channel)],value))
+        word.Scale(cur,factor,value))
       freeze_detail::WriteWord(*mem,addr,value);
   }
 }
@@ -446,14 +448,18 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
   if (request.world && request.world != self) return fail();
   auto* mem = mouselook::memory_ref().load(std::memory_order_acquire);
   uint32_t subsystem;
-  if (!mem || !freeze_detail::CameraSubsystem(*mem, self, subsystem)) return fail();
+  if (!mem || !environment_detail::Mapped(base,0x821F8760u) ||
+      !environment_detail::Mapped(base,0x821B9320u) ||
+      !freeze_detail::CameraSubsystem(*mem, self, subsystem)) return fail();
   // A scratch context ensures that the original context remains unchanged,
   // whether the camera path succeeds or a subsequent guard refuses it.
   PPCContext scratch = ctx;
   scratch.r3.u64 = subsystem;
   freeze_detail::Call(scratch, base, 0x821F8760u);
   uint32_t cameras, probe;
-  if (!freeze_detail::Field(*mem, scratch.r3.u32, 4, cameras) ||
+  if (epoch!=worldthread::LoadEpoch() ||
+      mouselook::memory_ref().load(std::memory_order_acquire)!=mem ||
+      !freeze_detail::Field(*mem, scratch.r3.u32, 4, cameras) ||
       !freeze_detail::Field(*mem, cameras, 0, probe)) return fail();
   if (!Freeze().Accept(request.generation, worldthread::LoadEpoch(),
                        FreezeSession::Clock::now(), self)) return false;
@@ -471,7 +477,10 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
   ApplyPhotoEnvironment(ctx,base,accepted);
   if (epoch!=worldthread::LoadEpoch() ||
       mouselook::memory_ref().load(std::memory_order_acquire)!=mem ||
+      !environment_detail::Mapped(base,0x821B9320u) ||
       !freeze_detail::Field(*mem,cameras,0,probe)) return fail();
+  const auto latest=Freeze().Get(epoch,FreezeSession::Clock::now());
+  if (latest.generation!=request.generation || !latest.active) return false;
   scratch.r3.u64 = cameras;
   const freeze_detail::CameraPass pass(request.generation);
   freeze_detail::Call(scratch, base, 0x821B9320u);
