@@ -122,7 +122,7 @@ class Fable2App : public rex::ReXApp {
     namespace gf=fable2::gamefont;
     namespace gi=fable2::gameicons;
     for (int i=0;i<gf::kSizeCount;++i) {
-      for (const char* lang:{"en-uk","en-us","en"}) {
+      for (const char* lang:{"en-uk","en-us","en","de-de","de"}) {
         if (gf::Load(game_data_root()/"data"/"language"/lang/"fonts"/gf::kSizeFile[i],i)) break;
       }
     }

@@ -30,6 +30,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <utility>
 
 #include <imgui.h>
 #include <zlib-ng.h>
@@ -113,8 +114,8 @@ struct Bank {
     z.avail_in = csz;
     z.next_out = idx.data();
     z.avail_out = usz;
-    zng_inflate(&z, Z_SYNC_FLUSH);
-    const bool full = z.avail_out == 0;
+    const int status=zng_inflate(&z, Z_SYNC_FLUSH);
+    const bool full = (status==Z_OK || status==Z_STREAM_END) && z.avail_out == 0;
     zng_inflateEnd(&z);
     if (!full) return false;
     const uint32_t n = be32(idx.data());
@@ -325,13 +326,16 @@ inline int Load(const std::filesystem::path& root, std::string& log, const std::
   extras().clear();
   for (int i=0;i<kIconCount;++i) icon(i)=Image{};
   std::vector<BankPair> banks;  // localised first
-  for (const char* lang : {"en-uk", "en-us", "en"}) {
+  for (const char* lang : {"en-uk", "en-us", "en", "de-de", "de"}) {
     const auto dir = root / "data" / "art" / "localised" / lang / "gui";
     BankPair p;
-    if (p.tex.Open(dir / "gui_textures.bnk") && p.hdr.Open(dir / "gui_texture_headers.bnk")) {
+    std::error_code ec;
+    const auto tex_orig=dir/"gui_textures.bnk.orig";
+    const auto hdr_orig=dir/"gui_texture_headers.bnk.orig";
+    const bool originals=std::filesystem::exists(tex_orig,ec) && std::filesystem::exists(hdr_orig,ec);
+    if (p.tex.Open(originals?tex_orig:dir/"gui_textures.bnk") &&
+        p.hdr.Open(originals?hdr_orig:dir/"gui_texture_headers.bnk"))
       banks.push_back(std::move(p));
-      break;
-    }
   }
   {
     // The keyboard-prompt swap (src/gui/keyboard_prompts.h) rewrites these banks
@@ -339,13 +343,13 @@ inline int Load(const std::filesystem::path& root, std::string& log, const std::
     // as <bank>.orig: read those when they exist, so the controller icons are
     // always the game's own.
     const auto dir = root / "data" / "art" / "gui";
-    auto pick = [&](const char* file) {
-      std::error_code ec;
-      const auto orig = dir / (std::string(file) + ".orig");
-      return std::filesystem::exists(orig, ec) ? orig : dir / file;
-    };
+    std::error_code ec;
+    const auto tex_orig=dir/"gui_textures.bnk.orig";
+    const auto hdr_orig=dir/"gui_texture_headers.bnk.orig";
+    const bool originals=std::filesystem::exists(tex_orig,ec) && std::filesystem::exists(hdr_orig,ec);
     BankPair p;
-    if (p.tex.Open(pick("gui_textures.bnk")) && p.hdr.Open(pick("gui_texture_headers.bnk")))
+    if (p.tex.Open(originals?tex_orig:dir/"gui_textures.bnk") &&
+        p.hdr.Open(originals?hdr_orig:dir/"gui_texture_headers.bnk"))
       banks.push_back(std::move(p));
   }
   if (banks.empty()) {

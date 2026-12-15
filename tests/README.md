@@ -102,7 +102,8 @@ simulation resumes; it never leaves the player in the menu with input isolated.
 
 Photo presentation uses the player's original BFT bitmap fonts and compatible
 ARGB/DXT5 controller prompt textures from the GUI banks (pristine .orig when
-available). It ships no game assets, uses the pinned ImGui 1.92 atlas, and
+both original banks are available, so headers and texture data stay matched).
+It ships no game assets, uses the pinned ImGui 1.92 atlas, and
 falls back to built-in text/labelled controls if files are missing or compressed
 formats are unsupported. Only bounded raw formats are enabled in this port;
 Lionhead's custom compressed icon codec is not imported yet. The native bounds

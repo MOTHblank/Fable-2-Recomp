@@ -122,7 +122,7 @@ inline bool Load(const std::filesystem::path& path, int which = kLarge) {
   if (size <= 0 || size > std::streamoff(2*1024*1024)) { f.error="invalid font size"; return false; }
   std::vector<uint8_t> d(static_cast<size_t>(size));
   in.seekg(0);
-  if (!in.read(reinterpret_cast<char*>(d.data()),size)) { f.error="short font read"; return false; }
+  if (!in.read(reinterpret_cast<char*>(d.data()),static_cast<std::streamsize>(size))) { f.error="short font read"; return false; }
   constexpr size_t kRec = 22, kFirst = 25;
   if (d.size() < kFirst + 512 * 64 / 2 || detail::be32(d.data()) != 1) {
     f.error = "unexpected file layout";
