@@ -180,6 +180,6 @@ header with the reason it is unobservable):
 opt-in Direct mouse aim route has a fresh guest user-0 Y poll and matching
 cursor owner, it adds bounded raw displacement to mapped +32/+36 cursor
 fields before the native update. The original target selection and clamp
-remain intact. The +60 highlight slot is only read; no weak-handle writes
-or guest helper calls are made. Based on upstream PR #183. No co-op support
+remain intact. The +60 highlight slot is only read directly; the optional release path now
+uses the native target-position and weak-handle helpers. Based on upstream PR #183. No co-op support
 is claimed; seeing multiple cursor objects blocks the lane until Y release.

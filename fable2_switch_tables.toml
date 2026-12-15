@@ -4269,3 +4269,11 @@ name = "Photo_ThemeUpdate_8218EB30"
 # Ranged cursor update (upstream #183, original guest clamp retained).
 [functions."0x827B80B0"]
 name = "AimCursorUpdate_827B80B0"
+
+# Ranged aim search and target position (upstream #183). Weak handle assign
+# and release already have named entries in the main manifest.
+[functions."0x827B9CD0"]
+name = "AimTargetSearch_827B9CD0"
+
+[functions."0x827BB550"]
+name = "AimTargetGetWorldPos_827BB550"

@@ -39,4 +39,26 @@ int main() {
   assert(CursorDelta({std::numeric_limits<float>::infinity(),0},2,0.001,1,false).x==0);
   p=CursorDelta({100,100},0,0,0,false);
   assert(std::abs(p.x-0.07f)<1e-6f && p.y>p.x);
+  HighlightPull pull;
+  assert(!pull.Step(1,2,{.06f,0},.1,true,true,t).release);
+  auto d=pull.Step(1,2,{.06f,0},.1,true,true,t+10ms);
+  assert(d.release && d.suppress && std::abs(d.delta.x-.02f)<1e-6f);
+  d=pull.Step(0,0,{},.1,true,true,t+20ms);
+  assert(d.suppress && !d.release);
+  assert(!pull.Step(0,0,{},.1,true,true,t+160ms).suppress);
+  assert(!pull.Step(1,2,{.06f,0},.1,true,true,t+170ms).release);
+  assert(!pull.Step(1,3,{.06f,0},.1,true,true,t+180ms).release);
+  assert(!pull.Step(1,3,{.06f,0},.1,true,true,t+400ms).release);
+  assert(!pull.Step(1,3,{.06f,0},.1,true,false,t+410ms).release);
+  assert(!pull.Step(1,3,{.06f,0},.1,true,true,t+420ms).release);
+  assert(!pull.Step(1,3,{1,0},.1,false,true,t+430ms).release);
+  assert(!pull.Step(1,0,{1,0},0,true,true,t+440ms).release);
+  d=pull.Step(1,3,{.03f,0},0,true,true,t+450ms);
+  assert(d.release && std::abs(d.delta.x-.03f)<1e-6f);
+  d=pull.Step(0,0,{.2f,0},.1,false,true,t+460ms);
+  assert(!d.suppress && d.delta.x==.2f);
+  { SearchScope outer(10); assert(suppressed_search_owner==10);
+    { SearchScope inner(20); assert(suppressed_search_owner==20); }
+    assert(suppressed_search_owner==10); }
+  assert(suppressed_search_owner==0);
 }

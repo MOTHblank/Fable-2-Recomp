@@ -119,12 +119,15 @@ mouse_direct_look = false
 
 # Experimental single-player ranged aim. Requires mouse_direct_look = true
 # and a recent native aim-cursor update while guest pad Y is held.
-# Existing controller/WASD left-stick input is preserved; highlighted targets
-# still require the native stick to release. Off by default.
+# Existing controller/WASD left-stick input is preserved. Off by default.
 mouse_direct_aim = false
 mouse_aim_sens = 0.0007
 mouse_aim_y_ratio = 1.0
 mouse_aim_invert_y = false
+# Native highlight release and 150 ms sweep suppression (experimental).
+# Disable to retain native stick-only release; stickiness 0..0.5 cursor units.
+mouse_aim_release = true
+mouse_aim_stickiness = 0.1
 
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick
@@ -428,6 +431,8 @@ bool Load(const std::filesystem::path& path) {
     values.mouse_aim_sens = Read<double>(input_table,"input","mouse_aim_sens","number",values.mouse_aim_sens);
     values.mouse_aim_y_ratio = Read<double>(input_table,"input","mouse_aim_y_ratio","number",values.mouse_aim_y_ratio);
     values.mouse_aim_invert_y = Read<bool>(input_table,"input","mouse_aim_invert_y","boolean",values.mouse_aim_invert_y);
+    values.mouse_aim_release = Read<bool>(input_table,"input","mouse_aim_release","boolean",values.mouse_aim_release);
+    values.mouse_aim_stickiness = Read<double>(input_table,"input","mouse_aim_stickiness","number",values.mouse_aim_stickiness);
     values.mouse_look_scale = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "mouse_look_scale", "integer",
         values.mouse_look_scale));

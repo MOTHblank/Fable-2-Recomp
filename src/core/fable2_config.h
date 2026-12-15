@@ -65,6 +65,8 @@ struct Values {
   double mouse_aim_sens = 0.0007;
   double mouse_aim_y_ratio = 1.0;
   bool mouse_aim_invert_y = false;
+  bool mouse_aim_release = true;
+  double mouse_aim_stickiness = 0.1;
   // Both modes keep the game's right-stick camera pipeline authoritative.
   // Direct mode adds raw deltas to guest user 0's final merged XINPUT_STATE
   // at the XamInputGetState boundary; fallback lets the SDK synthesize it.
