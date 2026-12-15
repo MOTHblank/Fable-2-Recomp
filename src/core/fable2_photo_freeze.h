@@ -246,6 +246,159 @@ class ScopedWorldIcons {
   bool applied_=false;
 };
 
+// The upstream time setter and theme rebuild are optional generated functions.
+// Check the actual dispatch slots instead of calling a missing guest target.
+namespace environment_detail {
+inline PPCFunc* Mapped(uint8_t* base,uint32_t address) {
+  if (!base || uint32_t(address-REX_CODE_BASE)>=REX_CODE_SIZE) return nullptr;
+  return REX_LOOKUP_FUNC(base,address);
+}
+struct Identity {
+  uint32_t world=0,timing=0,manager=0,output=0;
+  bool operator==(const Identity&) const = default;
+};
+inline bool Resolve(rex::memory::Memory& mem,Identity& id) {
+  uint32_t hub=0,game=0,node=0,probe=0;
+  return freeze_detail::ReadWord(mem,0x83496920u,hub) &&
+      freeze_detail::Field(mem,hub,12,game) &&
+      freeze_detail::Field(mem,game,88,node) &&
+      freeze_detail::Field(mem,node,4,id.world) &&
+      freeze_detail::Field(mem,id.world,20,id.timing) &&
+      freeze_detail::Field(mem,id.world,80,id.manager) &&
+      freeze_detail::Field(mem,id.manager,12,id.output) &&
+      freeze_detail::Field(mem,id.timing,4,probe) &&
+      freeze_detail::Field(mem,id.output,0,probe);
+}
+inline bool CanRebuild(rex::memory::Memory& mem,uint8_t* base,const Identity& id) {
+  uint32_t flags=0;
+  return freeze_detail::Field(mem,id.manager,68,flags) && ((flags>>8)&255u)==0 &&
+      Mapped(base,0x8249A790u) && Mapped(base,0x822BD510u) && Mapped(base,0x8218EB30u);
+}
+inline void Rebuild(PPCContext& ctx,uint8_t* base,const Identity& id) {
+  PPCContext scratch=ctx; scratch.r3.u64=id.manager;
+  Mapped(base,0x822BD510u)(scratch,base);
+  scratch=ctx; scratch.r3.u64=id.manager;
+  Mapped(base,0x8218EB30u)(scratch,base);
+}
+inline void SetTime(PPCContext& ctx,uint8_t* base,const Identity& id,float value) {
+  PPCContext scratch=ctx; scratch.r3.u64=id.timing; scratch.f1.f64=value;
+  Mapped(base,0x8249A790u)(scratch,base);
+}
+struct Lease {
+  uint64_t epoch=0,generation=0;
+  rex::memory::Memory* mem=nullptr;
+  Identity id{};
+  std::array<OwnedWord,kThemeFields.size()> fields{};
+  OwnedWord time{};
+  int applied_minutes=-1;
+};
+inline Lease lease{};
+inline std::mutex lease_mutex;
+inline bool SameWorld(const Lease& l,const Identity& id) {
+  return l.id.world==id.world && l.id.timing==id.timing && l.id.manager==id.manager;
+}
+inline bool FieldAddress(const Identity& id,size_t i,uint32_t& addr) {
+  const auto offset=16u+16u*kThemeFields[i].index;
+  if (id.output<0x10000u || id.output>UINT32_MAX-offset-3u || (id.output&3)) return false;
+  addr=id.output+offset; return true;
+}
+inline void RestoreTheme(Lease& l,const Identity& current) {
+  for(size_t i=0;i<l.fields.size();++i) {
+    auto& word=l.fields[i];
+    uint32_t addr=0,cur=0,value=0;
+    if (word.owned && current.output==l.id.output && FieldAddress(current,i,addr) &&
+        freeze_detail::Writable(*l.mem,addr) && freeze_detail::ReadWord(*l.mem,addr,cur) &&
+        word.Restore(cur,value)) freeze_detail::WriteWord(*l.mem,addr,value);
+    word={};
+  }
+}
+inline void RestoreTime(Lease& l,PPCContext& ctx,uint8_t* base,const Identity& current) {
+  if (!l.time.owned) return;
+  uint32_t cur=0,value=0;
+  if (freeze_detail::Field(*l.mem,current.timing,4,cur) &&
+      CanRebuild(*l.mem,base,current) && l.time.Restore(cur,value) &&
+      ValidTime(std::bit_cast<float>(value))) {
+    SetTime(ctx,base,current,std::bit_cast<float>(value));
+    Rebuild(ctx,base,current);
+  }
+  l.time={}; l.applied_minutes=-1;
+}
+inline bool Current(Lease& l,Identity& current) {
+  auto* mem=mouselook::memory_ref().load(std::memory_order_acquire);
+  return l.mem && mem==l.mem && l.epoch==worldthread::LoadEpoch() &&
+      Resolve(*mem,current) && SameWorld(l,current);
+}
+inline void RestoreLocked(PPCContext& ctx,uint8_t* base) {
+  Identity current{};
+  if (Current(lease,current)) {
+    RestoreTheme(lease,current);
+    RestoreTime(lease,ctx,base,current);
+  }
+  // On a world load or replaced object, do not write through the old pointer.
+  lease={};
+}
+} // namespace environment_detail
+
+inline void RestorePhotoEnvironment(PPCContext& ctx,uint8_t* base) {
+  std::lock_guard lock(environment_detail::lease_mutex);
+  environment_detail::RestoreLocked(ctx,base);
+}
+
+inline void ApplyPhotoEnvironment(PPCContext& ctx,uint8_t* base,
+                                  const FreezeSession::Request& request) {
+  using namespace environment_detail;
+  std::lock_guard lock(lease_mutex);
+  const auto& settings=request.menu.environment;
+  auto* mem=mouselook::memory_ref().load(std::memory_order_acquire);
+  Identity current{};
+  if (!request.active || !ValidEnvironment(settings) || !mem ||
+      request.epoch!=worldthread::LoadEpoch() || !Resolve(*mem,current)) {
+    RestoreLocked(ctx,base); return;
+  }
+  if (lease.generation!=request.generation || lease.epoch!=request.epoch ||
+      lease.mem!=mem || !SameWorld(lease,current)) {
+    RestoreLocked(ctx,base);
+    lease.epoch=request.epoch; lease.generation=request.generation;
+    lease.mem=mem; lease.id=current;
+  }
+  if (lease.id.output!=current.output) {
+    lease.fields={}; lease.id.output=current.output;
+  }
+  // Only change time when requested or when the game changed its value.
+  uint32_t time_word=0;
+  const bool readable=freeze_detail::Field(*mem,current.timing,4,time_word) &&
+      ValidTime(std::bit_cast<float>(time_word));
+  if (lease.time.owned && readable && time_word!=lease.time.written) {
+    lease.time={}; lease.applied_minutes=-1;
+  }
+  if (settings.minutes!=lease.applied_minutes) {
+    RestoreTheme(lease,current);
+    if (settings.minutes<0) {
+      RestoreTime(lease,ctx,base,current);
+    } else if (readable && CanRebuild(*mem,base,current)) {
+      const auto original=lease.time.owned?lease.time.original:time_word;
+      SetTime(ctx,base,current,float(settings.minutes)/1440.0f);
+      uint32_t after=0;
+      if (freeze_detail::Field(*mem,current.timing,4,after) && ValidTime(std::bit_cast<float>(after))) {
+        lease.time={true,original,after}; lease.applied_minutes=settings.minutes;
+        Rebuild(ctx,base,current);
+      }
+    }
+    Identity rebuilt{};
+    if (!Current(lease,rebuilt)) { lease={}; return; }
+    if (rebuilt.output!=current.output) lease.fields={};
+    lease.id=current=rebuilt;
+  }
+  for(size_t i=0;i<lease.fields.size();++i) {
+    auto& word=lease.fields[i];
+    uint32_t addr=0,cur=0,value=0;
+    if (FieldAddress(current,i,addr) && freeze_detail::Writable(*mem,addr) &&
+        freeze_detail::ReadWord(*mem,addr,cur) &&
+        word.Scale(cur,settings.factors[static_cast<unsigned>(kThemeFields[i].channel)],value))
+      freeze_detail::WriteWord(*mem,addr,value);
+  }
+}
+
 // Called only by the existing outer world hook, after its Lua service.
 // Failure always falls through to the original generated world update.
 inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
@@ -277,6 +430,9 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
     // then the requested hold only after success. Input stays isolated.
     if (current.expression.Thaw() || current.expression.phase==ExpressionPhase::Awaiting) return false;
   }
+  const auto accepted=Freeze().Get(epoch,FreezeSession::Clock::now());
+  if (accepted.generation!=request.generation || !accepted.active) return false;
+  ApplyPhotoEnvironment(ctx,base,accepted);
   scratch.r3.u64 = cameras;
   const freeze_detail::CameraPass pass(request.generation);
   freeze_detail::Call(scratch, base, 0x821B9320u);

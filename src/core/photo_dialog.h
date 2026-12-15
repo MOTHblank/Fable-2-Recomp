@@ -132,12 +132,15 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           case Row::Warmth: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.warmth); break;
           case Row::Expression: std::snprintf(value,sizeof value,"%s",kExpressions[req.menu.expression].label); break;
           case Row::ExpressionHold: std::snprintf(value,sizeof value,"%.1fs",req.menu.expression_hold_ms/1000.0f); break;
+          case Row::TimeOfDay: { const int m=req.menu.environment.minutes; if (m<0) std::snprintf(value,sizeof value,"Game"); else std::snprintf(value,sizeof value,"%02d:%02d",m/60,m%60); break; }
           case Row::Guide: { constexpr const char* names[]={"Off","Thirds","Center","Frame"}; std::snprintf(value,sizeof value,"%s",names[static_cast<unsigned>(req.menu.guide)]); break; }
           case Row::Delay: std::snprintf(value,sizeof value,"%ds",req.menu.shot.delay_seconds); break;
           case Row::Burst: std::snprintf(value,sizeof value,"%d",req.menu.shot.count); break;
           case Row::Interval: std::snprintf(value,sizeof value,"%.2fs",req.menu.shot.interval_ms/1000.0f); break;
           case Row::WorldIcons: std::snprintf(value,sizeof value,"%s",req.menu.hide_world_icons?"Hidden":"Visible"); break;
-          default: break;
+          default:
+            if (row>=Row::Bloom && row<=Row::SunDisc) std::snprintf(value,sizeof value,"%.2fx",req.menu.environment.factors[i-static_cast<unsigned>(Row::Bloom)]);
+            break;
         }
         const float available=ImGui::GetContentRegionAvail().x;
         const float label_width=action?available:std::max(80.0f,available*0.53f);
