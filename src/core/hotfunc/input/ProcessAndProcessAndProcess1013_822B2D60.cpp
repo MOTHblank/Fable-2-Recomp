@@ -107,7 +107,8 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   // Capture the SDK's merged pad before Direct mouse injection. During
   // interactive photo mode, native MnK stick mapping supplies mouse motion.
   // Keep the packet number and return code, neutralize only user 0's gamepad.
-  if (ctx.r3.u32 == 0 && user_index == 0 && state_ptr >= 0x10000u &&
+  if (fable2::photomode::photo_capture_pending.load() &&
+      ctx.r3.u32 == 0 && user_index == 0 && state_ptr >= 0x10000u &&
       !(state_ptr & 3) && state_ptr <= UINT32_MAX - 15u) {
     auto* mem = fable2::mouselook::memory_ref().load(std::memory_order_acquire);
     auto* heap = mem ? mem->LookupHeap(state_ptr + kButtonsOffset) : nullptr;

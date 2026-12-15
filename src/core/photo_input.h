@@ -7,6 +7,9 @@
 namespace fable2::photomode {
 inline std::atomic<bool> photo_focused{false};
 inline std::atomic<bool> photo_hotkeys{false};
+// Fast inactive-path guard: only probe guest pad memory during a session or
+// its bounded release window.
+inline std::atomic<bool> photo_capture_pending{false};
 inline std::mutex photo_input_mutex;
 inline InputGate photo_input_gate;
 
@@ -14,6 +17,7 @@ inline void SetPhotoFocus(bool focused) {
   photo_focused.store(focused);
   if (!focused) {
     Freeze().StopInteractive();
+    photo_capture_pending.store(false);
     std::lock_guard<std::mutex> lock(photo_input_mutex);
     photo_input_gate = {};
   }
@@ -31,6 +35,7 @@ inline bool RoutePhotoPad(Pad pad) {
     routed = photo_input_gate.Route(generation, focused, pad, now);
   }
   if (routed.exit) Freeze().Cancel(generation);
+  if (!generation && !routed.suppress) photo_capture_pending.store(false);
   return routed.suppress;
 }
 
@@ -43,6 +48,7 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
   previous_generation = generation;
   previous = now;
   if (!photo_focused.load()) { Freeze().StopInteractive(); return; }
+  photo_capture_pending.store(true);
   Pad pad;
   {
     std::lock_guard<std::mutex> lock(photo_input_mutex);

@@ -23,7 +23,7 @@ inline bool Neutral(const Pad& p) {
          !Stick(p.lx) && !Stick(p.ly) && !Stick(p.rx) && !Stick(p.ry);
 }
 inline Adjustment Move(Adjustment a, const Pad& p, float dt) {
-  if (!std::isfinite(dt) || dt <= 0 || !Valid(a)) return a;
+  if (!std::isfinite(dt) || dt <= 0 || !Valid(a) || Neutral(p)) return a;
   dt = std::min(dt, 0.1f);
   a.yaw = std::remainder(a.yaw - Stick(p.rx) * 90.0f * dt, 360.0f);
   a.pitch = std::clamp(a.pitch + Stick(p.ry) * 70.0f * dt, -89.0f, 89.0f);

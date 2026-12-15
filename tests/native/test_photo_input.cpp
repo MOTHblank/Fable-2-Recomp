@@ -22,6 +22,8 @@ int main() {
   Pad look{}; look.rx=32767; look.ry=32767; look.rt=255;
   a=Move({},look,0.1f);
   assert(near(a.yaw,-9)&&near(a.pitch,7)&&near(a.up,0.4f));
+  Adjustment manual{}; manual.pitch=120;
+  assert(Move(manual,{},0.1f).pitch==120);
   a.pitch=89; a.up=100;
   a=Move(a,look,0.1f);
   assert(a.pitch==89 && a.up==100);
