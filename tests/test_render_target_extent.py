@@ -17,7 +17,8 @@ class RenderTargetExtentTests(unittest.TestCase):
         self.assertIn("bool faster_render_targets = false;", header)
         for source in (config, staged):
             self.assertEqual(source.count("faster_render_targets = false"), 1)
-            self.assertIn("faster_render_targets = false\n\n[perf]", source)
+            patches = source.split("[patches]", 1)[1].split("[perf]", 1)[0]
+            self.assertIn("faster_render_targets = false", patches)
         self.assertIn('Read<bool>(patches_table, "patches", "faster_render_targets", "boolean",', config)
 
     def test_opt_in_and_cvar_precedence(self):
