@@ -137,3 +137,12 @@ are thread-safe, and Windows uses native wide paths. No SDK changes.
 The Windows panel can open the screenshots directory. Opening Explorer may
 end the current photo session on focus loss; an already-started screenshot
 cannot be interrupted, but no further burst frames are scheduled after exit.
+
+Photo grading now includes 21 presets (IDs 0–7 remain stable), optional
+magenta/green tint, split toning and fade. Both renderer plugins support
+color grading when their optional compute pipelines and storage image
+formats are available; Vulkan graphics-gamma fallback remains ungraded.
+Vulkan grades the same image before FXAA and recomputes FXAA luma. A new
+SDK build is required. The existing grade test covers every preset,
+zero-strength identity, bounds, tint, split tone, reset and wraparound.
+The optional final tint argument preserves the previous console syntax.

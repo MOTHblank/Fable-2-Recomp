@@ -127,6 +127,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           case Row::Saturation: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.saturation); break;
           case Row::Contrast: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.contrast); break;
           case Row::Gamma: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.gamma); break;
+          case Row::Tint: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.tint); break;
           case Row::Warmth: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.warmth); break;
           case Row::Guide: { constexpr const char* names[]={"Off","Thirds","Center","Frame"}; std::snprintf(value,sizeof value,"%s",names[static_cast<unsigned>(req.menu.guide)]); break; }
           case Row::Delay: std::snprintf(value,sizeof value,"%ds",req.menu.shot.delay_seconds); break;
@@ -175,7 +176,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       }
 #endif
       if (!status_.empty()) ImGui::TextWrapped("%s",status_.c_str());
-      ImGui::TextWrapped("Color filters: D3D12 only (requires typed UAV support).");
+      ImGui::TextWrapped("Color filters: D3D12 / Vulkan compute path (requires storage image support).");
     }
     ImGui::End();
     ImGui::PopStyleColor(3);

@@ -22,6 +22,9 @@ inline void SyncPhotoGrade(uint64_t epoch, bool allowed) {
   grade.contrast=m.contrast; grade.gamma=m.gamma;
   float* rows[]={grade.row_r,grade.row_g,grade.row_b};
   for(unsigned i=0;i<3;++i) for(unsigned j=0;j<3;++j) rows[i][j]=m.rows[i][j];
+  for (unsigned i=0;i<4;++i) {
+    grade.shadows[i]=m.shadows[i]; grade.highlights[i]=m.highlights[i]; grade.fade[i]=m.fade[i];
+  }
   rex_set_swap_color_grade(&grade); grade_enabled=true;
 }
 } // namespace fable2::photomode
