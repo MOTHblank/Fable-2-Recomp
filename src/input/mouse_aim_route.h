@@ -59,11 +59,12 @@ class Route {
     return p;
   }
   PullDecision Pull(uint64_t epoch,uint32_t owner,uint32_t slot,uint32_t target,
-                    Motion delta,double threshold,bool enabled,bool stick_idle,Time now) {
+                    Motion delta,double threshold,bool enabled,bool stick_idle,Time now,
+                    double magnet_speed=0,double assist=1) {
     if (!active_ || blocked_ || epoch!=epoch_ || owner!=owner_ || !Fresh(poll_,now) || !Fresh(tick_,now)) {
       pull_.Reset(); return {};
     }
-    return pull_.Step(slot,target,delta,threshold,enabled,stick_idle,now);
+    return pull_.Step(slot,target,delta,threshold,enabled,stick_idle,now,magnet_speed,assist);
   }
   void ResetPull() { pull_.Reset(); }
  private:
@@ -94,18 +95,29 @@ inline Motion Cursor(uint64_t epoch,uint32_t owner) {
   return route.Cursor(epoch,owner,Route::Clock::now());
 }
 inline PullDecision Pull(uint64_t epoch,uint32_t owner,uint32_t slot,uint32_t target,
-                         Motion delta,double threshold,bool enabled,bool stick_idle) {
+                         Motion delta,double threshold,bool enabled,bool stick_idle,
+                         double magnet_speed=0,double assist=1) {
   std::lock_guard lock(route_mutex);
-  return route.Pull(epoch,owner,slot,target,delta,threshold,enabled,stick_idle,Route::Clock::now());
+  return route.Pull(epoch,owner,slot,target,delta,threshold,enabled,stick_idle,Route::Clock::now(),magnet_speed,assist);
 }
 inline void ResetPull() { std::lock_guard lock(route_mutex); route.ResetPull(); }
 // Only the synchronous cursor invocation may override its own target search.
 inline thread_local uint32_t suppressed_search_owner=0;
+inline thread_local uint32_t scaled_search_owner=0;
+inline thread_local double search_scale=1;
 struct SearchScope {
-  explicit SearchScope(uint32_t owner):previous(suppressed_search_owner) { suppressed_search_owner=owner; }
-  ~SearchScope() { suppressed_search_owner=previous; }
+  explicit SearchScope(uint32_t owner,bool suppress=true,double scale=1)
+      :previous(suppressed_search_owner),previous_scaled(scaled_search_owner),previous_scale(search_scale) {
+    suppressed_search_owner=suppress?owner:0;
+    scaled_search_owner=!suppress && scale!=1?owner:0;
+    search_scale=scale;
+  }
+  ~SearchScope() {
+    suppressed_search_owner=previous; scaled_search_owner=previous_scaled; search_scale=previous_scale;
+  }
   SearchScope(const SearchScope&)=delete;
   SearchScope& operator=(const SearchScope&)=delete;
-  uint32_t previous;
+  uint32_t previous,previous_scaled;
+  double previous_scale;
 };
 } // namespace fable2::mouseaim

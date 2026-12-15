@@ -96,7 +96,11 @@ bool StickIdle(uint64_t packed) {
 extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   namespace ma=fable2::mouseaim;
   const uint32_t self=ctx.r3.u32;
-  uint32_t suppress_owner=0;
+  uint32_t search_owner=0;
+  bool suppress=false,nudged=false;
+  double assist=1;
+  float nudge_x=0,nudge_y=0,before_x=0,before_y=0;
+  uint64_t nudge_epoch=0;
   auto* mem=fable2::mouselook::memory_ref().load(std::memory_order_acquire);
   if (ma::Allowed() && mem && CursorMapped(*mem,self) && REX_LOAD_U8(self+49)) {
     const auto epoch=fable2::worldthread::LoadEpoch();
@@ -107,7 +111,8 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
     const uint32_t slot=REX_LOAD_U32(self+60);
     const uint32_t target=slot && cfg.mouse_aim_release?HighlightedTarget(*mem,base,slot):0;
     auto decision=ma::Pull(epoch,self,slot,target,delta,cfg.mouse_aim_stickiness,
-                           cfg.mouse_aim_release,StickIdle(ctx.r4.u64));
+                           cfg.mouse_aim_release,StickIdle(ctx.r4.u64),
+                           cfg.mouse_aim_magnet_speed,cfg.mouse_aim_assist);
     const float x=std::bit_cast<float>(REX_LOAD_U32(self+32));
     const float y=std::bit_cast<float>(REX_LOAD_U32(self+36));
     if (std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=4&&std::abs(y)<=4 &&
@@ -122,10 +127,42 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
           REX_STORE_U32(self+32,std::bit_cast<uint32_t>(x+decision.delta.x));
           REX_STORE_U32(self+36,std::bit_cast<uint32_t>(y+decision.delta.y));
         }
-        if (decision.suppress) suppress_owner=self;
+        search_owner=self;
+        suppress=decision.suppress;
+        assist=decision.scale;
+        // Only nudge a previously unhighlighted cursor with no native stick.
+        // The native idle threshold is read from a validated guest mapping.
+        constexpr uint32_t kIdleEpsilon=0x82099AE0u;
+        if (!slot && decision.magnet && StickIdle(ctx.r4.u64) &&
+            MappedRange(*mem,kIdleEpsilon,4,false) &&
+            ma::NudgeStick(delta.x,delta.y,std::bit_cast<float>(REX_LOAD_U32(kIdleEpsilon)),nudge_x,nudge_y)) {
+          before_x=std::bit_cast<float>(REX_LOAD_U32(self+32));
+          before_y=std::bit_cast<float>(REX_LOAD_U32(self+36));
+          ctx.r4.u64=ma::PackStick(nudge_x,nudge_y);
+          nudged=true; suppress=false; nudge_epoch=epoch;
+        }
       }
     } else ma::ResetPull();
   } else ma::ResetPull();
-  ma::SearchScope search(suppress_owner);
-  __imp__AimCursorUpdate_827B80B0(ctx,base);
+  {
+    ma::SearchScope search(search_owner,suppress,assist);
+    __imp__AimCursorUpdate_827B80B0(ctx,base);
+  }
+  // A successful pick owns the cursor. Otherwise undo only the small forward
+  // displacement contributed by the synthetic stick, not the native clamp.
+  if (nudged && nudge_epoch==fable2::worldthread::LoadEpoch() && ma::Allowed() &&
+      fable2::mouselook::memory_ref().load(std::memory_order_acquire)==mem &&
+      CursorMapped(*mem,self) && !REX_LOAD_U32(self+60)) {
+    const float x=std::bit_cast<float>(REX_LOAD_U32(self+32));
+    const float y=std::bit_cast<float>(REX_LOAD_U32(self+36));
+    const double length=std::hypot(double(nudge_x),double(nudge_y));
+    if (length>0 && std::isfinite(x) && std::isfinite(y)) {
+      const double ux=nudge_x/length,uy=nudge_y/length;
+      const double back=ma::NudgeOvershoot(double(x)-before_x,double(y)-before_y,ux,uy);
+      if (back>0) {
+        REX_STORE_U32(self+32,std::bit_cast<uint32_t>(static_cast<float>(x-back*ux)));
+        REX_STORE_U32(self+36,std::bit_cast<uint32_t>(static_cast<float>(y-back*uy)));
+      }
+    }
+  }
 }

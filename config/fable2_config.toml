@@ -94,6 +94,10 @@ mouse_aim_invert_y = false
 # Disable to retain native stick-only release; stickiness 0..0.5 cursor units.
 mouse_aim_release = true
 mouse_aim_stickiness = 0.1
+# Slow-movement magnetism (0 disables, max 5 cursor units/sec).
+mouse_aim_magnet_speed = 0.35
+# Native search radius/size weighting for mouse aim (0.5..8, 1 unchanged).
+mouse_aim_assist = 1.0
 
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick

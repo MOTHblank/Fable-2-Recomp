@@ -183,3 +183,8 @@ fields before the native update. The original target selection and clamp
 remain intact. The +60 highlight slot is only read directly; the optional release path now
 uses the native target-position and weak-handle helpers. Based on upstream PR #183. No co-op support
 is claimed; seeing multiple cursor objects blocks the lane until Y release.
+
+Slow-motion magnetism uses a mapped native idle threshold at 0x82099AE0,
+a packed r4 nudge only on previously unhighlighted, idle-stick cursor ticks,
+and bounded forward-motion correction when no target was picked. Search
+reach and size weight scale only inside the matching cursor invocation.

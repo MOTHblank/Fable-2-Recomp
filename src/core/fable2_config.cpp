@@ -128,6 +128,10 @@ mouse_aim_invert_y = false
 # Disable to retain native stick-only release; stickiness 0..0.5 cursor units.
 mouse_aim_release = true
 mouse_aim_stickiness = 0.1
+# Slow-movement magnetism (0 disables, max 5 cursor units/sec).
+mouse_aim_magnet_speed = 0.35
+# Native search radius/size weighting for mouse aim (0.5..8, 1 unchanged).
+mouse_aim_assist = 1.0
 
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick
@@ -433,6 +437,8 @@ bool Load(const std::filesystem::path& path) {
     values.mouse_aim_invert_y = Read<bool>(input_table,"input","mouse_aim_invert_y","boolean",values.mouse_aim_invert_y);
     values.mouse_aim_release = Read<bool>(input_table,"input","mouse_aim_release","boolean",values.mouse_aim_release);
     values.mouse_aim_stickiness = Read<double>(input_table,"input","mouse_aim_stickiness","number",values.mouse_aim_stickiness);
+    values.mouse_aim_magnet_speed = Read<double>(input_table,"input","mouse_aim_magnet_speed","number",values.mouse_aim_magnet_speed);
+    values.mouse_aim_assist = Read<double>(input_table,"input","mouse_aim_assist","number",values.mouse_aim_assist);
     values.mouse_look_scale = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "mouse_look_scale", "integer",
         values.mouse_look_scale));

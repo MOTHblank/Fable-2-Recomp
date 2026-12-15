@@ -206,3 +206,9 @@ raw motion switches lanes. Mouse sensitivity defaults to 0.0007 cursor units
 per pixel, with aspect-adjusted Y and optional inversion. Single-player only;
 left-stick/WASD remains native. Mouse highlight release is experimental. The
 feature is off by default and bypassed in photo mode or with skipHash.
+
+Mouse aim assist: `mouse_aim_magnet_speed = 0.35` enables slow-motion native
+moving-pick nudges; zero disables them. `mouse_aim_assist = 1.0` preserves
+native search weighting, with 0.5–8 available after actual mouse movement.
+Both require experimental direct aim and mouse_aim_release. Fast sweeps
+retain the 150 ms pick hold; nonzero native stick input takes priority.

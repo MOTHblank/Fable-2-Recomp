@@ -9,5 +9,13 @@ extern "C" void AimTargetSearch_827B9CD0(PPCContext& ctx,uint8_t* base) {
     ctx.r3.u64=0;
     return;
   }
+  if (ma::scaled_search_owner && ctx.r3.u32==ma::scaled_search_owner && ma::Allowed() &&
+      std::isfinite(ctx.f2.f64) && std::isfinite(ctx.f3.f64)) {
+    const float distance=static_cast<float>(ctx.f2.f64*ma::search_scale);
+    const float weight=static_cast<float>(ctx.f3.f64*ma::search_scale);
+    if (std::isfinite(distance) && std::isfinite(weight)) {
+      ctx.f2.f64=distance; ctx.f3.f64=weight;
+    }
+  }
   __imp__AimTargetSearch_827B9CD0(ctx,base);
 }
