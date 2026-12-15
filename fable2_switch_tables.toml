@@ -4265,3 +4265,7 @@ name = "Photo_ThemeLightUpdate_822BD510"
 
 [functions."0x8218EB30"]
 name = "Photo_ThemeUpdate_8218EB30"
+
+# Ranged cursor update (upstream #183, original guest clamp retained).
+[functions."0x827B80B0"]
+name = "AimCursorUpdate_827B80B0"

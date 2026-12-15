@@ -117,6 +117,15 @@ mouse_look = true
 # ordinary virtual-right-stick mouse path instead. Default: false.
 mouse_direct_look = false
 
+# Experimental single-player ranged aim. Requires mouse_direct_look = true
+# and a recent native aim-cursor update while guest pad Y is held.
+# Existing controller/WASD left-stick input is preserved; highlighted targets
+# still require the native stick to release. Off by default.
+mouse_direct_aim = false
+mouse_aim_sens = 0.0007
+mouse_aim_y_ratio = 1.0
+mouse_aim_invert_y = false
+
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick
 # buffering/deadzone compensation and feeds the native camera consumer directly.
@@ -415,6 +424,10 @@ bool Load(const std::filesystem::path& path) {
     values.mouse_direct_look = Read<bool>(
         input_table, "input", "mouse_direct_look", "boolean",
         values.mouse_direct_look);
+    values.mouse_direct_aim = Read<bool>(input_table,"input","mouse_direct_aim","boolean",values.mouse_direct_aim);
+    values.mouse_aim_sens = Read<double>(input_table,"input","mouse_aim_sens","number",values.mouse_aim_sens);
+    values.mouse_aim_y_ratio = Read<double>(input_table,"input","mouse_aim_y_ratio","number",values.mouse_aim_y_ratio);
+    values.mouse_aim_invert_y = Read<bool>(input_table,"input","mouse_aim_invert_y","boolean",values.mouse_aim_invert_y);
     values.mouse_look_scale = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "mouse_look_scale", "integer",
         values.mouse_look_scale));
