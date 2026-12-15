@@ -24,6 +24,7 @@ class FreezeSession {
     Menu menu{};
     ShotPlan shots{};
     ExpressionPlan expression{};
+    ShortcutAction shortcut_action=ShortcutAction::None;
   };
 
   bool Start(uint64_t epoch, Clock::time_point now, int seconds, bool interactive = false) {
@@ -135,6 +136,7 @@ class FreezeSession {
     Expire(epoch,now);
     if (!token || request_.generation != token || !request_.interactive) return false;
     SetMenuOpen(request_.menu,open);
+    if (!open) request_.shortcut_action=ShortcutAction::None;
     return true;
   }
   bool SetHud(uint64_t token, uint64_t epoch, Clock::time_point now, bool visible) {
@@ -162,6 +164,15 @@ class FreezeSession {
     request_.menu.selected=static_cast<unsigned>(row);
     return true;
   }
+  ShortcutAction TakeShortcutAction(uint64_t token,uint64_t epoch,Clock::time_point now) {
+    std::lock_guard lock(mu_);
+    Expire(epoch,now);
+    if (!token || request_.generation!=token || !request_.active ||
+        !request_.interactive || !request_.menu.open) return ShortcutAction::None;
+    const auto action=request_.shortcut_action;
+    request_.shortcut_action=ShortcutAction::None;
+    return action;
+  }
   bool MenuEdit(uint64_t token, uint64_t epoch, Clock::time_point now, Row row, int direction) {
     std::lock_guard lock(mu_);
     if (!token || request_.generation != token) return false;
@@ -180,6 +191,7 @@ class FreezeSession {
     Expire(epoch, now);
     if (request_.generation != token || !token || !request_.active || !request_.interactive) return;
     const auto nav = Navigate(request_.menu,request_.adjustment,request_.lens,pad);
+    if (!request_.menu.open) request_.shortcut_action=ShortcutAction::None;
     if (nav.exit) { request_ = {}; return; }
     if (nav.action!=MenuResult::None) { ApplyMenuAction(nav.action,now); return; }
     if (!nav.consume) request_.adjustment = Move(request_.adjustment,pad,dt,mouse);
@@ -225,6 +237,10 @@ class FreezeSession {
  private:
   bool ApplyMenuAction(MenuResult action,Clock::time_point now) {
     if (action==MenuResult::Exit) { request_={}; return true; }
+    if (action==MenuResult::RecordShortcut || action==MenuResult::DisableShortcut) {
+      request_.shortcut_action=action==MenuResult::RecordShortcut?ShortcutAction::Record:ShortcutAction::Disable;
+      return true;
+    }
     if (action==MenuResult::CancelShot) { request_.shots.Cancel(); return true; }
     if (action==MenuResult::Expression) {
       return !request_.shots.Remaining() && request_.expression.Queue(request_.menu.expression,request_.menu.expression_hold_ms,now,request_.deadline);

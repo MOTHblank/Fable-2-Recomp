@@ -9,7 +9,7 @@
 #include "photo_preview_math.h"
 #include <array>
 namespace fable2::photomode {
-enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Brightness, Warmth, Tint, TimeOfDay, Bloom, BloomThreshold, SunBeams, Overlay, Fog, GroundMist, Rain, Snow, Stars, MoonGlare, SunDisc, Guide, Cinema, Delay, Burst, Interval, Expression, ExpressionHold, PlayExpression, Capture, CancelShot, Reset, Fly, Exit, Count };
+enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Brightness, Warmth, Tint, TimeOfDay, Bloom, BloomThreshold, SunBeams, Overlay, Fog, GroundMist, Rain, Snow, Stars, MoonGlare, SunDisc, Guide, Cinema, Delay, Burst, Interval, Expression, ExpressionHold, PlayExpression, Capture, CancelShot, RecordShortcut, DisableShortcut, Reset, Fly, Exit, Count };
 inline constexpr unsigned kRowCount = static_cast<unsigned>(Row::Count);
 inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Field of view", "Depth of field", "Focus distance", "Focus range",
@@ -18,8 +18,48 @@ inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Time of day", "Bloom", "Bloom threshold", "Sun beams", "Overlay", "Fog", "Ground mist", "Rain", "Snow", "Stars", "Moon glare", "Sun disc",
   "Composition guide", "Cinema bars", "Timer (seconds)", "Burst count", "Burst interval",
   "Hero expression", "Expression hold", "Play expression",
-  "Take photo", "Cancel capture", "Reset photo settings", "Resume camera movement", "Exit photo mode"
+  "Take photo", "Cancel capture", "Record shortcut", "Disable shortcut", "Reset photo settings", "Resume camera movement", "Exit photo mode"
 };
+enum class Page : unsigned { Camera, Lens, Colour, Light, World, Capture, Count };
+inline constexpr unsigned kPageCount=static_cast<unsigned>(Page::Count);
+inline constexpr std::array<const char*,kPageCount> kPageLabels{"Camera","Lens","Colour","Light","World","Capture"};
+inline constexpr Page RowPage(Row row) {
+  switch (row) {
+    case Row::Fov: case Row::Roll: case Row::Guide: case Row::Cinema:
+    case Row::Fly: case Row::Exit: return Page::Camera;
+    case Row::Dof: case Row::Focus: case Row::Range: case Row::Falloff:
+    case Row::Strength: return Page::Lens;
+    case Row::Hud: case Row::WorldIcons: case Row::Expression:
+    case Row::ExpressionHold: case Row::PlayExpression: return Page::World;
+    case Row::Delay: case Row::Burst: case Row::Interval: case Row::Capture:
+    case Row::CancelShot: case Row::RecordShortcut: case Row::DisableShortcut:
+    case Row::Reset: return Page::Capture;
+    default:
+      if (row>=Row::Filter && row<=Row::Tint) return Page::Colour;
+      if (row>=Row::TimeOfDay && row<=Row::SunDisc) return Page::Light;
+      return Page::Count;
+  }
+}
+inline constexpr unsigned FirstRow(Page page) {
+  for (unsigned i=0;i<kRowCount;++i)
+    if (RowPage(static_cast<Row>(i))==page) return i;
+  return 0;
+}
+inline constexpr unsigned StepRow(unsigned selected,int direction) {
+  if (selected>=kRowCount) return 0;
+  const auto page=RowPage(static_cast<Row>(selected));
+  for (unsigned step=1;step<=kRowCount;++step) {
+    const unsigned next=(selected+(direction>0?step:kRowCount-step))%kRowCount;
+    if (RowPage(static_cast<Row>(next))==page) return next;
+  }
+  return selected;
+}
+inline constexpr unsigned StepPage(unsigned selected,int direction) {
+  if (selected>=kRowCount) return 0;
+  const auto page=static_cast<unsigned>(RowPage(static_cast<Row>(selected)));
+  return FirstRow(static_cast<Page>((page+(direction>0?1:kPageCount-1))%kPageCount));
+}
+enum class ShortcutAction { None, Record, Disable };
 struct Menu {
   Grade grade{};
   Environment environment{};
@@ -35,7 +75,7 @@ struct Menu {
   unsigned selected = 0;
   uint16_t previous_buttons = 0;
 };
-enum class MenuResult { None, Exit, Capture, CancelShot, Expression };
+enum class MenuResult { None, Exit, Capture, CancelShot, Expression, RecordShortcut, DisableShortcut };
 inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int direction) {
   if (static_cast<unsigned>(row) >= kRowCount || direction == 0) return MenuResult::None;
   const float d = direction > 0 ? 1.0f : -1.0f;
@@ -75,6 +115,8 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::PlayExpression: return MenuResult::Expression;
     case Row::Capture: return MenuResult::Capture;
     case Row::CancelShot: return MenuResult::CancelShot;
+    case Row::RecordShortcut: return MenuResult::RecordShortcut;
+    case Row::DisableShortcut: return MenuResult::DisableShortcut;
     case Row::Reset: m.environment={}; m.shot={}; m.guide=Guide::Off; m.cinema=CinemaBars::Off; m.expression=0; m.expression_hold_ms=1500; m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; return MenuResult::CancelShot;
     case Row::Fly: m.open = false; m.wait_neutral = true; break;
     case Row::Exit: return MenuResult::Exit;
@@ -98,8 +140,10 @@ inline MenuPadResult Navigate(Menu& m, Adjustment& a, Lens& l, Pad p) {
   }
   if (pressed & 0x4000) return {true,false,MenuResult::Capture}; // X / mapped key
   if (!m.open) return {};
-  if (pressed & 0x0001) m.selected = (m.selected+kRowCount-1)%kRowCount;
-  if (pressed & 0x0002) m.selected = (m.selected+1)%kRowCount;
+  if (pressed & 0x0100) { m.selected=StepPage(m.selected,-1); return {true,false}; }
+  if (pressed & 0x0200) { m.selected=StepPage(m.selected,1); return {true,false}; }
+  if (pressed & 0x0001) m.selected=StepRow(m.selected,-1);
+  if (pressed & 0x0002) m.selected=StepRow(m.selected,1);
   const int direction = (pressed & (0x0008|0x1000)) ? 1 : (pressed & 0x0004) ? -1 : 0;
   const auto row = static_cast<Row>(m.selected);
   // Left/right changes values; actions require explicit A, not a stray arrow.

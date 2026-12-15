@@ -252,5 +252,6 @@ refresh_gpu_memory_each_frame = true
 
 [photo_mode]
 # Opt-in host pad shortcut: Off, Guide, or two of L3/R3/LB/RB joined by +.
-# Guide requires the SDK guide_button cvar. Runtime recording is session-only.
+# Guide requires the SDK guide_button cvar. Saved runtime changes in
+# photo-shortcut.txt override this startup value; remove that file to reset.
 gamepad_toggle = "Off"

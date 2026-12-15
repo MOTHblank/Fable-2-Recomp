@@ -187,6 +187,14 @@ Guide, Off, or another pair of L3/R3/LB/RB). Guide requires the SDK
 keyboard emulation; this is not physical-controller-only. Record shortcut in
 the photo menu or use `photo shortcut record`; release controls first and hold
 the desired chord for 350 ms within 8 seconds. Runtime changes are not written
-to TOML; edit the file for persistence. Existing F8 opt-in is independent.
+to TOML; see the shortcut sidecar notes below. Existing F8 opt-in is independent.
 Brightness (0.4–2.5) adjusts midtones separately from exposure; optional last
 argument to `photo grade ... [tint [brightness]]`. Old commands stay valid.
+
+Photo settings now have Camera, Lens, Colour, Light, World and Capture pages;
+LB/RB (default mapped Z/Tab) switch pages. D-pad selection wraps within the
+current page. Capture includes controller-accessible Record/Disable shortcut
+rows; B cancels recording. Shortcut preferences are automatically saved to
+photo-shortcut.txt next to the executable, without rewriting TOML. This file
+overrides [photo_mode] gamepad_toggle; delete it to return to the TOML value.
+A failed save leaves the current run's selection active and reports failure.

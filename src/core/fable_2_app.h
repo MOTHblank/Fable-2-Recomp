@@ -432,6 +432,7 @@ class Fable2App : public rex::ReXApp {
     fable2::config::Load(exe_dir / "fable2_config.toml");
     if (!fable2::photomode::ConfigurePhotoShortcut(fable2::config::Get().photo_gamepad_toggle))
       REXSYS_WARN("[photo] invalid gamepad_toggle; shortcut disabled");
+    fable2::photomode::InitPhotoShortcutStore(exe_dir / "photo-shortcut.txt");
 
     // Seed cvars from the config. Only when the cvar is still at its
     // compiled default (source kDefault), so higher-priority sources --
