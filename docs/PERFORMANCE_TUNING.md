@@ -23,3 +23,14 @@ restart if it does not improve frame pacing. Actual gains on this fork have
 not been measured.
 
 See [the selective ReXGlue integration audit](REXGLUE_INTEGRATION.md) for SDK changes and validation status.
+
+## Experimental narrower render-target extents
+
+Set `faster_render_targets = true` in the existing `[patches]` section of
+`fable2_config.toml` and restart using the default D3D12 plugin. This enables
+CPU estimation of the height of unclipped draws to reduce unnecessary EDRAM
+ownership transfers. Explicit SDK cvar overrides take precedence. The setting
+does not delete depth/stencil transfers, and is off by default. Compare
+identical scenes at 1x and 2x; disable it if rendering or pacing regresses.
+The upstream combined optimization's reported FPS gain is not a benchmark
+of this partial port.

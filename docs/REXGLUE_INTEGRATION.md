@@ -45,11 +45,38 @@ first successfully rendered guest frame. Repeat on Debug and Release.
 Compare D3D12 as a control. Upstream Linux compiler flags and startup
 diagnostics are deferred.
 
+## Batch 3: narrower render-target extents (partial #150)
+
+The existing custom SDK already contains the CPU vertex-shader draw extent
+estimator, with `execute_unclipped_draw_vs_on_cpu` disabled by default.
+[MOTHblank/rexglue-sdk#3](https://github.com/MOTHblank/rexglue-sdk/pull/3)
+(`dee6a9d519393b806f86a0ef99d919526e854eb2`) adds full-range fallback for missing positions,
+invalid perspective divisors, nonfinite projected coordinates and no usable
+positions. It leaves the SDK default unchanged.
+
+The game now exposes `[patches] faster_render_targets = false`. On opt-in,
+the default Windows D3D12 plugin's estimator cvar is seeded after plugin
+registration, before guest launch, only if the SDK cvar remains at its
+default. Vulkan and explicit SDK overrides are unaffected.
+
+**Depth-transfer elision is deferred.** Upstream SDK `80e0b5cf3d` uses a
+raw vertex-position heuristic with a pitch margin to clear the entire depth
+transfer list. The heuristic does not prove full coverage after vertex
+transforms, scissor, or fragment rejection; moreover, the cache update
+precedes pipeline setup, which can fail before the draw occurs. Do not
+discard ownership transfers without proving overwrite coverage and handling
+aborted draws. The extent estimator is independent of that heuristic.
+
+Source checks passed; full native compilation and measured FPS gains have
+not been verified. Compare identical scenes at 1x and 2x with the option
+off/on, check depth/stencil and zone transitions for corruption, and use
+`FABLE2_FPS_METER=1` for the rate and hitch metrics.
+
 ## Remaining candidates
 
 | Game PR / SDK commit | Prerequisite or reason to stage separately |
 | --- | --- |
-| #150 / 80e0b5cf3d | Narrow render-target transfers; compare draw extent and depth/stencil coverage before seeding cvars |
+| #150 / 80e0b5cf3d | CPU extent option implemented; depth-transfer elision deferred until overwrite coverage and failed-draw handling are proven |
 | #149 / bbd980029d, 22ef700ec1 | CPU terrain/skinning; review backend-specific memexport/readback and buffer synchronization |
 | #151 / a56e5ae015 | GPU memory invalidation when physical memory becomes writable; do not disable page refresh until callback correctness is verified |
 | #158 / e0c7207933 | Frame-start synchronization; preserve the fork's frame limiter and present pacing |
