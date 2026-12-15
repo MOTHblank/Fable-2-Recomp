@@ -146,3 +146,15 @@ Vulkan grades the same image before FXAA and recomputes FXAA luma. A new
 SDK build is required. The existing grade test covers every preset,
 zero-strength identity, bounds, tint, split tone, reset and wraparound.
 The optional final tint argument preserves the previous console syntax.
+
+Photo expression preview: choose a learned hero expression and hold duration
+(200–6000 ms), then Play expression. Console: `photo expression 2 1500`.
+Twelve upstream expression records are allowlisted. The existing one-shot
+world-thread Lua lane publishes a generation-bound request, acknowledges
+success separately, and runs normal simulation briefly before refreezing.
+It never unlocks expressions or installs a persistent Lua script. A missing
+acknowledgement cancels the session after one second; a queued cancelled
+request is skipped. Screenshot scheduling is blocked during preview.
+The normal world and NPCs advance while an expression plays; no simulation
+rollback or exact animation-frame scrubbing is promised. Requires live game
+validation of Lua availability, animation behavior and camera transitions.
