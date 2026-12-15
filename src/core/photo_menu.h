@@ -11,7 +11,7 @@ inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Field of view", "Depth of field", "Focus distance", "Focus range",
   "Focus falloff", "Blur strength", "Camera roll", "Game HUD", "World markers",
   "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Warmth",
-  "Reset camera and lens", "Resume camera movement", "Exit photo mode"
+  "Reset photo settings", "Resume camera movement", "Exit photo mode"
 };
 struct Menu {
   Grade grade{};
@@ -37,7 +37,7 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::Roll: a.roll = std::remainder(a.roll+d*5,360.0f); break;
     case Row::Hud: m.hide_hud = !m.hide_hud; break;
     case Row::WorldIcons: m.hide_world_icons = !m.hide_world_icons; break;
-    case Row::Filter: m.grade.preset=(m.grade.preset+kFilters.size()+(direction>0?1:-1))%kFilters.size(); m.grade.strength=1; break;
+    case Row::Filter: m.grade.preset=(m.grade.preset+static_cast<unsigned>(kFilters.size())+(direction>0?1u:static_cast<unsigned>(kFilters.size())-1u))%static_cast<unsigned>(kFilters.size()); m.grade.strength=1; break;
     case Row::FilterStrength: m.grade.strength=std::clamp(m.grade.strength+d*0.1f,0.0f,1.0f); break;
     case Row::Exposure: m.grade.exposure=std::clamp(m.grade.exposure+d*0.1f,0.25f,4.0f); break;
     case Row::Saturation: m.grade.saturation=std::clamp(m.grade.saturation+d*0.1f,0.0f,2.0f); break;

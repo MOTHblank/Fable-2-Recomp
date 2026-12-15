@@ -106,7 +106,7 @@ both original banks are available, so headers and texture data stay matched).
 It ships no game assets, uses the pinned ImGui 1.92 atlas, and
 falls back to built-in text/labelled controls if files are missing or compressed
 formats are unsupported. Only bounded raw formats are enabled in this port;
-Lionhead's custom compressed icon codec is not imported yet. The native bounds
+Lionhead's custom compressed icon codec was added in the subsequent batch. The native bounds
 test checks size/range limits and conditional byte restoration. The separate
 World markers toggle (`photo icons on/off`) uses the upstream state chain and
 restores only the same validated object's flag after the render call. Reset

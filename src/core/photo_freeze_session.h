@@ -64,7 +64,7 @@ class FreezeSession {
   bool MenuOpen(uint64_t token, uint64_t epoch, Clock::time_point now, bool open) {
     std::lock_guard lock(mu_);
     if (!token || request_.generation != token) return false;
-$3(epoch,now);
+    Expire(epoch,now);
     if (!token || request_.generation != token || !request_.interactive) return false;
     SetMenuOpen(request_.menu,open);
     return true;
@@ -72,7 +72,7 @@ $3(epoch,now);
   bool SetHud(uint64_t token, uint64_t epoch, Clock::time_point now, bool visible) {
     std::lock_guard lock(mu_);
     if (!token || request_.generation != token) return false;
-$3(epoch,now);
+    Expire(epoch,now);
     if (!token || request_.generation != token) return false;
     request_.menu.hide_hud = !visible;
     return true;
@@ -88,7 +88,7 @@ $3(epoch,now);
   bool MenuSelect(uint64_t token, uint64_t epoch, Clock::time_point now, Row row) {
     std::lock_guard lock(mu_);
     if (!token || request_.generation != token) return false;
-$3(epoch,now);
+    Expire(epoch,now);
     if (!token || request_.generation != token || !request_.active ||
         !request_.interactive || !request_.menu.open || static_cast<unsigned>(row)>=kRowCount) return false;
     request_.menu.selected=static_cast<unsigned>(row);
@@ -97,7 +97,7 @@ $3(epoch,now);
   bool MenuEdit(uint64_t token, uint64_t epoch, Clock::time_point now, Row row, int direction) {
     std::lock_guard lock(mu_);
     if (!token || request_.generation != token) return false;
-$3(epoch,now);
+    Expire(epoch,now);
     if (!token || request_.generation != token || !request_.active ||
         !request_.interactive || !request_.menu.open) return false;
     if (static_cast<unsigned>(row) >= kRowCount) return false;
@@ -138,7 +138,7 @@ $3(epoch,now);
   bool Accept(uint64_t token, uint64_t epoch, Clock::time_point now, uint32_t world) {
     std::lock_guard<std::mutex> lock(mu_);
     if (!token || request_.generation != token) return false;
-$3(epoch, now);
+    Expire(epoch, now);
     if (!token || request_.generation != token) return false;
     if (!world || (request_.world && request_.world != world)) {
       request_ = {};
