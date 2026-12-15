@@ -2,6 +2,7 @@
 // Camera pose overrides are scoped to a camera-only update.
 #pragma once
 #include "photo_input.h"
+#include "photo_asset_bounds.h"
 #include "world_thread.h"
 #include "mouse_look.h"
 #include <cstring>
@@ -197,6 +198,51 @@ class ScopedHud {
   rex::memory::Memory* mem_=nullptr;
   uint64_t epoch_=0;
   uint8_t original_=0;
+  bool applied_=false;
+};
+
+// Upstream #169: world-icons root -> +32 -> +28 -> state byte +68.
+// Only suppress a known true byte, and only for a synchronous render call.
+// Re-resolve the entire chain before restoration; never retain a guest pointer
+// beyond this scope or restore a different world's markers.
+class ScopedWorldIcons {
+ public:
+  ScopedWorldIcons() {
+    const auto request=Freeze().Get(worldthread::LoadEpoch(),FreezeSession::Clock::now());
+    if (!request.active || !request.menu.hide_world_icons || in_scope_) return;
+    mem_=mouselook::memory_ref().load(std::memory_order_acquire);
+    if (!mem_ || !Resolve(*mem_,state_) || !freeze_detail::Writable(*mem_,state_+68)) return;
+    uint32_t word=0;
+    if (!freeze_detail::Field(*mem_,state_,68,word) || (word>>24)!=1) return;
+    epoch_=worldthread::LoadEpoch();
+    *mem_->TranslateVirtual<uint8_t*>(state_+68)=0;
+    in_scope_=applied_=true;
+  }
+  ~ScopedWorldIcons() {
+    if (!applied_) return;
+    uint32_t current=0;
+    if (epoch_==worldthread::LoadEpoch() &&
+        mem_==mouselook::memory_ref().load(std::memory_order_acquire) &&
+        Resolve(*mem_,current) && current==state_ &&
+        freeze_detail::Writable(*mem_,state_+68)) {
+      auto* flag=mem_->TranslateVirtual<uint8_t*>(state_+68);
+      if (photoassets::RestoreFlag(1,*flag,true)) *flag=1;
+    }
+    in_scope_=false;
+  }
+  ScopedWorldIcons(const ScopedWorldIcons&)=delete;
+  ScopedWorldIcons& operator=(const ScopedWorldIcons&)=delete;
+ private:
+  static bool Resolve(rex::memory::Memory& mem,uint32_t& state) {
+    uint32_t a=0,b=0;
+    return freeze_detail::ReadWord(mem,0x834968A4u,a) &&
+        freeze_detail::Field(mem,a,32,b) && freeze_detail::Field(mem,b,28,state) &&
+        state>=0x10000u && !(state&3) && state<=UINT32_MAX-71u;
+  }
+  inline static thread_local bool in_scope_=false;
+  rex::memory::Memory* mem_=nullptr;
+  uint32_t state_=0;
+  uint64_t epoch_=0;
   bool applied_=false;
 };
 

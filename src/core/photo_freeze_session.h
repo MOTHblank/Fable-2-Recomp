@@ -66,6 +66,14 @@ class FreezeSession {
     request_.menu.hide_hud = !visible;
     return true;
   }
+  bool SetWorldIcons(uint64_t token, uint64_t epoch, Clock::time_point now, bool visible) {
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation != token) return false;
+    Expire(epoch,now);
+    if (request_.generation != token) return false;
+    request_.menu.hide_world_icons = !visible;
+    return true;
+  }
   bool MenuSelect(uint64_t token, uint64_t epoch, Clock::time_point now, Row row) {
     std::lock_guard lock(mu_);
     Expire(epoch,now);

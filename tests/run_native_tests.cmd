@@ -42,4 +42,6 @@ clang++ -std=c++23 "%~dp0native\test_photo_lens.cpp" -o "%OUT%\photo-lens.exe" |
 "%OUT%\photo-lens.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_photo_menu.cpp" -o "%OUT%\photo-menu.exe" || exit /b 1
 "%OUT%\photo-menu.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_photo_asset_bounds.cpp" -o "%OUT%\photo-assets.exe" || exit /b 1
+"%OUT%\photo-assets.exe" || exit /b 1
 exit /b 0

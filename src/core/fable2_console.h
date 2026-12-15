@@ -615,12 +615,13 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
       const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
       out("photo", state.active ? (state.interactive ? "interactive photo mode active" : "camera-only freeze active") :
                    state.generation ? "freeze requested" : "off");
-    } else if ((mode == "menu" || mode == "hud") && W.size()==3 && (W[2]=="on" || W[2]=="off")) {
+    } else if ((mode == "menu" || mode == "hud" || mode == "icons") && W.size()==3 && (W[2]=="on" || W[2]=="off")) {
       const auto now=pm::FreezeSession::Clock::now();
       const auto epoch=worldthread::LoadEpoch();
       const auto req=pm::Freeze().Get(epoch,now);
       const bool ok=mode=="menu"?pm::Freeze().MenuOpen(req.generation,epoch,now,W[2]=="on"):
-          pm::Freeze().SetHud(req.generation,epoch,now,W[2]=="on");
+          mode=="hud"?pm::Freeze().SetHud(req.generation,epoch,now,W[2]=="on"):
+          pm::Freeze().SetWorldIcons(req.generation,epoch,now,W[2]=="on");
       out("photo",ok?"setting updated":"no compatible photo session",!ok);
     } else if (mode == "lens") {
       pm::Lens lens{};
@@ -679,7 +680,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo reset | photo off | photo status", true);
     }
     return true;
   }
