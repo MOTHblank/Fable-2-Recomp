@@ -21,3 +21,5 @@ with few performance cores. Compare identical gameplay scenes with
 `FABLE2_FPS_METER=1` (including 1% lows and hitch counts); revert to false and
 restart if it does not improve frame pacing. Actual gains on this fork have
 not been measured.
+
+See [the selective ReXGlue integration audit](REXGLUE_INTEGRATION.md) for SDK changes and validation status.
