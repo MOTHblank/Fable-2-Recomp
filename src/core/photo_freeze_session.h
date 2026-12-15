@@ -167,6 +167,7 @@ class FreezeSession {
   }
   ShortcutAction TakeShortcutAction(uint64_t token,uint64_t epoch,Clock::time_point now) {
     std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return ShortcutAction::None;
     Expire(epoch,now);
     if (!token || request_.generation!=token || !request_.active ||
         !request_.interactive || !request_.menu.open) return ShortcutAction::None;

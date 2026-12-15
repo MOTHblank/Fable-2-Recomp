@@ -185,7 +185,7 @@ Photo shortcut: opt in via [photo_mode] gamepad_toggle = "L3 + R3" (or
 Guide, Off, or another pair of L3/R3/LB/RB). Guide requires the SDK
  guide_button cvar. The host pad is the SDK's merged user-0 stream, including
 keyboard emulation; this is not physical-controller-only. Record shortcut in
-the photo menu or use `photo shortcut record`; release controls first and hold
+the photo menu or use `photo shortcut record` with the menu open; release controls first and hold
 the desired chord for 350 ms within 8 seconds. Runtime changes are not written
 to TOML; see the shortcut sidecar notes below. Existing F8 opt-in is independent.
 Brightness (0.4–2.5) adjusts midtones separately from exposure; optional last

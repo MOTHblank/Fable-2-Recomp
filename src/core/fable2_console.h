@@ -617,8 +617,8 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
       if (W.size()==2) out("photo","controller shortcut: "+pm::PhotoShortcutLabel());
       else if (W.size()==3 && W[2]=="record") {
         const auto req=pm::Freeze().Get(worldthread::LoadEpoch(),pm::FreezeSession::Clock::now());
-        const bool ok=req.active && req.interactive && pm::RecordPhotoShortcut(req.generation);
-        out("photo",ok?"release controls, then hold chord for 350 ms":"active interactive session required",!ok);
+        const bool ok=req.active && req.interactive && req.menu.open && pm::RecordPhotoShortcut(req.generation);
+        out("photo",ok?"release controls, then hold chord for 350 ms":"open the interactive photo menu first",!ok);
       } else {
         std::string chord=W[2];
         for (size_t i=3;i<W.size();++i) chord+=" "+W[i];

@@ -6,6 +6,7 @@
 #include "photo_shortcut_store.h"
 #include "world_thread.h"
 #include <atomic>
+#include <utility>
 #include <rex/input/input_system.h>
 #include <rex/input/mnk/mnk_input_driver.h>
 
