@@ -6,12 +6,12 @@
 #include "photo_shot_plan.h"
 #include <array>
 namespace fable2::photomode {
-enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Guide, Delay, Burst, Interval, Capture, CancelShot, Reset, Fly, Exit, Count };
+enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Tint, Guide, Delay, Burst, Interval, Capture, CancelShot, Reset, Fly, Exit, Count };
 inline constexpr unsigned kRowCount = static_cast<unsigned>(Row::Count);
 inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Field of view", "Depth of field", "Focus distance", "Focus range",
   "Focus falloff", "Blur strength", "Camera roll", "Game HUD", "World markers",
-  "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Warmth",
+  "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Warmth", "Tint",
   "Composition guide", "Timer (seconds)", "Burst count", "Burst interval",
   "Take photo", "Cancel capture", "Reset photo settings", "Resume camera movement", "Exit photo mode"
 };
@@ -48,6 +48,7 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::Contrast: m.grade.contrast=std::clamp(m.grade.contrast+d*0.1f,0.25f,2.0f); break;
     case Row::Gamma: m.grade.gamma=std::clamp(m.grade.gamma+d*0.1f,0.25f,3.0f); break;
     case Row::Warmth: m.grade.warmth=std::clamp(m.grade.warmth+d*0.1f,-1.0f,1.0f); break;
+    case Row::Tint: m.grade.tint=std::clamp(m.grade.tint+d*0.1f,-1.0f,1.0f); break;
     case Row::Guide: m.guide=static_cast<Guide>((static_cast<unsigned>(m.guide)+(direction>0?1u:3u))%4u); break;
     case Row::Delay: m.shot.delay_seconds=std::clamp(m.shot.delay_seconds+(direction>0?1:-1),0,10); break;
     case Row::Burst: m.shot.count=std::clamp(m.shot.count+(direction>0?1:-1),1,5); break;
