@@ -20,6 +20,7 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -227,6 +228,21 @@ class Fable2App : public rex::ReXApp {
         REXSYS_INFO("[fable2-config] enabled CPU draw-extent estimation");
       } else {
         REXSYS_WARN("[fable2-config] CPU draw-extent estimator cvar unavailable");
+      }
+    }
+
+    // Both graphics backends register these shared plugin cvars. Preserve
+    // explicit SDK values and the readback policy for unrelated shaders.
+    {
+      const auto& cfg = fable2::config::Get();
+      const std::pair<const char*, bool> options[] = {
+          {"terrain_tess_cpu", cfg.terrain_tess_cpu},
+          {"skinning_cpu", cfg.skinning_cpu}};
+      for (const auto& [name, enabled] : options) {
+        if (enabled && rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault) {
+          if (!rex::cvar::SetFlagByName(name, "true"))
+            REXSYS_WARN("[fable2-config] experimental CPU memexport cvar {} unavailable", name);
+        }
       }
     }
 

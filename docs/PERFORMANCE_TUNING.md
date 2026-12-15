@@ -34,3 +34,13 @@ does not delete depth/stencil transfers, and is off by default. Compare
 identical scenes at 1x and 2x; disable it if rendering or pacing regresses.
 The upstream combined optimization's reported FPS gain is not a benchmark
 of this partial port.
+
+## Experimental CPU terrain and skinning
+
+Under the existing `[patches]` section, set `terrain_tess_cpu = true`
+and/or `skinning_cpu = true`, then restart. These are independent opt-in
+paths on D3D12 and Vulkan. They only substitute readback for known vertex
+shaders, retaining GPU draws. Other shaders retain existing readback policy.
+Both options default to false. Compare against synchronous GPU readback
+(`readback_memexport_fast = false` in SDK configuration) when checking
+visual or numerical correctness; no FPS gain has been measured on this fork.

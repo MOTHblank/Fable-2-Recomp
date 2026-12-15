@@ -234,6 +234,12 @@ dog_fur_depth_bias = true
 # Does not discard depth/stencil transfers. Default: false.
 faster_render_targets = false
 
+# Experimental CPU terrain tessellation and skinning memexport. The GPU
+# still executes the draw; supported vertex exports can avoid GPU readback.
+# D3D12 and Vulkan. Disabled until validated on this fork. Restart to apply.
+terrain_tess_cpu = false
+skinning_cpu = false
+
 [perf]
 # NtYieldExecution batching for the hot-function overrides (see
 # src/core/hotfunc/hotfunc_yield.h): every Nth guest yield does the real
@@ -437,6 +443,10 @@ bool Load(const std::filesystem::path& path) {
     values.faster_render_targets =
         Read<bool>(patches_table, "patches", "faster_render_targets", "boolean",
                    values.faster_render_targets);
+    values.terrain_tess_cpu = Read<bool>(patches_table, "patches", "terrain_tess_cpu", "boolean",
+                                        values.terrain_tess_cpu);
+    values.skinning_cpu = Read<bool>(patches_table, "patches", "skinning_cpu", "boolean",
+                                    values.skinning_cpu);
   }
   const toml::path perf_path{"perf"};
   const auto perf = root[perf_path];
