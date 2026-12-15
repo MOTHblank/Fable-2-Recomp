@@ -95,6 +95,8 @@ bool StickIdle(uint64_t packed) {
 }
 extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   namespace ma=fable2::mouseaim;
+  // Disabled by default: avoid even the route mutex on the ordinary path.
+  if (!ma::Enabled()) { __imp__AimCursorUpdate_827B80B0(ctx,base); return; }
   const uint32_t self=ctx.r3.u32;
   uint32_t search_owner=0;
   bool suppress=false,nudged=false;
@@ -108,7 +110,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   if (ma::Allowed() && mem && CursorMapped(*mem,self) && REX_LOAD_U8(self+49)) {
     const auto epoch=fable2::worldthread::LoadEpoch();
     const auto raw=ma::Cursor(epoch,self);
-    const auto& cfg=fable2::config::Get();
+    const auto cfg=ma::GetSettings();
     const auto delta=ma::CursorDelta(raw,ma::Aspect(),cfg.mouse_aim_sens,
                                     cfg.mouse_aim_y_ratio,cfg.mouse_aim_invert_y);
     const uint32_t slot=REX_LOAD_U32(self+60);
@@ -126,7 +128,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
     const float x=std::bit_cast<float>(REX_LOAD_U32(self+32));
     const float y=std::bit_cast<float>(REX_LOAD_U32(self+36));
     if (std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=4&&std::abs(y)<=4 &&
-        epoch==fable2::worldthread::LoadEpoch() && ma::Allowed()) {
+        epoch==fable2::worldthread::LoadEpoch() && ma::Allowed() && ma::Current(cfg)) {
       if (hop && hop_allowed && REX_LOAD_U32(self+60)==slot && HighlightedTarget(*mem,base,slot)==target) {
         saved_dir=REX_LOAD_U64(self+256);
         applied_dir=ma::PackStick(hop>0?1.0f:-1.0f,0);
@@ -136,16 +138,23 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
         REX_STORE_U32(self+160,applied_age);
         REX_STORE_U8(self+232,1);
         hopped=true; hop_epoch=epoch;
+        ma::counters.hop_attempts.fetch_add(1,std::memory_order_relaxed);
       }
-      if (decision.release && !ReleaseHighlight(ctx,base,*mem,self,slot,target,epoch)) {
-        ma::ResetPull(); decision={};
+      if (decision.release) {
+        if (ReleaseHighlight(ctx,base,*mem,self,slot,target,epoch))
+          ma::counters.release_ok.fetch_add(1,std::memory_order_relaxed);
+        else {
+          ma::counters.release_failed.fetch_add(1,std::memory_order_relaxed);
+          ma::ResetPull(); decision={};
+        }
       }
-      if (epoch==fable2::worldthread::LoadEpoch() && ma::Allowed() &&
+      if (epoch==fable2::worldthread::LoadEpoch() && ma::Allowed() && ma::Current(cfg) &&
           fable2::mouselook::memory_ref().load(std::memory_order_acquire)==mem &&
           CursorMapped(*mem,self) && !REX_LOAD_U32(self+60)) {
         if (ma::Moving(decision.delta)) {
           REX_STORE_U32(self+32,std::bit_cast<uint32_t>(x+decision.delta.x));
           REX_STORE_U32(self+36,std::bit_cast<uint32_t>(y+decision.delta.y));
+          ma::counters.cursor_moves.fetch_add(1,std::memory_order_relaxed);
         }
         search_owner=self;
         suppress=decision.suppress;
@@ -160,6 +169,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
           before_y=std::bit_cast<float>(REX_LOAD_U32(self+36));
           ctx.r4.u64=ma::PackStick(nudge_x,nudge_y);
           nudged=true; suppress=false; nudge_epoch=epoch;
+          ma::counters.magnet_nudges.fetch_add(1,std::memory_order_relaxed);
         }
       }
     } else ma::ResetPull();

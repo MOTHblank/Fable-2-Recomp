@@ -52,6 +52,7 @@
 #include "fable2_gui_lua.h"
 #include "remote_input_state.h"
 #include "fable2_photo_freeze.h"
+#include "mouse_aim_runtime.h"
 
 // The SDK's `~` console (ImGui overlay) logs through REXLOG_* and can register
 // commands with REXCVAR_DEFINE_COMMAND_ARGS (rex/cvar.h). Both are optional here
@@ -591,16 +592,71 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
   }
   if (name == "help") {
     out("help", "host commands: wait waitfor exec echo peek poke expect find <number> freeze unfreeze trace status cvars dumpmem "
-                "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad photo. "
+                "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad photo aim. "
                 "Chain with ';'. Lua commands follow (their text appears in the log).");
     return false;  // Lua prints its own command list too
   }
   if (name == "hosthelp") {
     out("help",
         "host commands: wait waitfor exec echo peek poke expect find freeze unfreeze trace status cvars dumpmem "
-        "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad photo. "
+        "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad photo aim. "
         "Everything else (warp, god, gold, giveall, ...) runs in Lua: type help. "
         "Separate commands with ';'. Addresses are hex guest addresses.");
+    return true;
+  }
+  if (name == "aim") {
+    namespace ma=fable2::mouseaim;
+    const auto mode=W.size()>1?W[1]:"status";
+    const auto flag=[](bool b){return b?"on":"off";};
+    if (mode=="help" && W.size()==2) {
+      out("aim","aim status | on | off | reset | set <key> <value> (session only). "
+          "keys: sens 0.00001..0.01; yratio 0.1..4; invert on/off; release on/off; "
+          "sticky 0..0.5; magnet 0..5; assist 0.5..8; wheel on/off; "
+          "hopms 0..1000; suppress on/off. Requires Direct camera and mouse look.");
+      return true;
+    }
+    if ((mode=="on" || mode=="off") && W.size()==2) {
+      ma::SetLive("enabled",mode);
+      fable2::mouselook::request_reset();
+    } else if (mode=="reset" && W.size()==2) {
+      ma::RestoreConfig();
+      fable2::mouselook::request_reset();
+    } else if (mode=="set" && W.size()==4) {
+      if (!ma::SetLive(W[2],W[3])) return out("aim","invalid setting/value; see aim help",true),true;
+      fable2::mouselook::request_reset();
+    } else if (mode!="status" || W.size()>2) {
+      return out("aim","usage: aim status | on | off | reset | set <key> <value> | help",true),true;
+    }
+    const auto cfg=ma::GetSettings();
+    bool active,detected,blocked,highlighted,held;
+    uint64_t epoch;
+    uint32_t owner;
+    {
+      std::lock_guard lock(ma::route_mutex);
+      const auto now=ma::Route::Clock::now();
+      detected=ma::route.Detected(now);
+      active=ma::route.Active() && detected;
+      blocked=ma::route.Blocked(); highlighted=ma::route.Highlighted() && detected;
+      held=ma::route.Held(); epoch=ma::route.Epoch(); owner=ma::route.Owner();
+    }
+    std::ostringstream status;
+    status<<"session-only enabled="<<flag(cfg.mouse_direct_aim)<<" eligible="<<flag(ma::Allowed())
+          <<" detected="<<flag(detected)<<" active="<<flag(active)<<" held="<<flag(held)
+          <<" blocked="<<flag(blocked)<<" highlighted="<<flag(highlighted)
+          <<" epoch="<<epoch<<" owner=0x"<<hex(owner,8)
+          <<" sens="<<fstr(cfg.mouse_aim_sens)<<" yratio="<<fstr(cfg.mouse_aim_y_ratio)
+          <<" invert="<<flag(cfg.mouse_aim_invert_y)<<" release="<<flag(cfg.mouse_aim_release)
+          <<" sticky="<<fstr(cfg.mouse_aim_stickiness)<<" magnet="<<fstr(cfg.mouse_aim_magnet_speed)
+          <<" assist="<<fstr(cfg.mouse_aim_assist)<<" wheel="<<flag(cfg.mouse_aim_wheel)
+          <<" hopms="<<cfg.mouse_aim_hop_ms<<" suppress="<<flag(cfg.mouse_aim_suppress_keyboard_sticks);
+    out("aim",status.str());
+    const auto& c=ma::counters;
+    std::ostringstream stats;
+    stats<<"lifetime moves="<<c.cursor_moves.load()<<" releases="<<c.release_ok.load()
+         <<" release_failed="<<c.release_failed.load()<<" nudges="<<c.magnet_nudges.load()
+         <<" hop_attempts="<<c.hop_attempts.load()<<" suppressed_searches="<<c.suppressed_searches.load()
+         <<" scaled_searches="<<c.scaled_searches.load();
+    out("aim",stats.str());
     return true;
   }
   if (name == "photo") {
@@ -1848,7 +1904,7 @@ inline void poll_pause_key() {
 // Host commands that work while the game thread is held: they only read or
 // write memory and console state, and pause/step end the hold.
 inline bool runs_while_paused(const std::string& line) {
-  static const char* kSafe[] = { "pause", "step", "status", "photo", "echo", "hosthelp", "peek", "poke", "peekf",
+  static const char* kSafe[] = { "pause", "step", "status", "photo", "aim", "echo", "hosthelp", "peek", "poke", "peekf",
                                  "pokef", "peekstr", "freeze", "freezef", "unfreeze", "cvar", "cvars",
                                  "widescreen", "ws", "history", "dumpmem", "find", "findf", "findstr" };
   std::string head = line.substr(0, line.find_first_of(" \t"));

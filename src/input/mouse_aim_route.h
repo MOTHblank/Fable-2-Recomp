@@ -26,6 +26,11 @@ class Route {
   using Time=Clock::time_point;
   void Reset() { *this={}; }
   bool Active() const { return active_; }
+  bool Blocked() const { return blocked_; }
+  bool Highlighted() const { return highlighted_; }
+  bool Held() const { return held_; }
+  uint32_t Owner() const { return owner_; }
+  uint64_t Epoch() const { return epoch_; }
   bool Detected(Time now) const {
     return held_ && !blocked_ && owner_ && Fresh(tick_,now) && Fresh(poll_,now);
   }

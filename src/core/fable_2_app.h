@@ -203,14 +203,15 @@ class Fable2App : public rex::ReXApp {
   }
 
   void OnWindowFocusChanged(bool focused) override {
-    if (!focused && fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+    if (!focused && fable2::mouseaim::Enabled()) fable2::mouseaim::Reset();
     fable2::photomode::SetPhotoFocus(focused);
   }
 
   void OnPostSetup() override {
     fable2::photomode::SetPhotoHost(static_cast<rex::input::InputSystem*>(runtime()->input_system()));
     fable2::photomode::SetPhotoFocus(window() && window()->HasFocus());
-    if (window() && fable2::config::Get().mouse_direct_aim && fable2::config::Get().mouse_aim_wheel) {
+    // Install even when disabled at startup: the session console can enable aim.
+    if (window()) {
       window()->AddInputListener(&aim_wheel_listener_,std::numeric_limits<size_t>::max()/2);
       aim_wheel_installed_=true;
     }
@@ -440,6 +441,7 @@ class Fable2App : public rex::ReXApp {
     const std::filesystem::path exe_dir =
         rex::filesystem::GetExecutableFolder();
     fable2::config::Load(exe_dir / "fable2_config.toml");
+    fable2::mouseaim::RestoreConfig();
     if (!fable2::photomode::ConfigurePhotoShortcut(fable2::config::Get().photo_gamepad_toggle))
       REXSYS_WARN("[photo] invalid gamepad_toggle; shortcut disabled");
     fable2::photomode::InitPhotoShortcutStore(exe_dir / "photo-shortcut.txt");
@@ -529,10 +531,10 @@ class Fable2App : public rex::ReXApp {
     rex::input::mnk::SetMouseMotionCallback([](float dx, float dy, bool reset) {
       if (reset) {
         fable2::mouselook::request_reset();
-        if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+        if (fable2::mouseaim::Enabled()) fable2::mouseaim::Reset();
       }
       if (fable2::photomode::RoutePhotoMouse(dx,dy,reset)) return;
-      if (!reset && fable2::config::Get().mouse_direct_aim &&
+      if (!reset && fable2::mouseaim::Enabled() &&
           fable2::mouseaim::Feed(fable2::worldthread::LoadEpoch(),dx,dy)) return;
       if (!reset) fable2::mouselook::add_delta(dx, dy);
     });
