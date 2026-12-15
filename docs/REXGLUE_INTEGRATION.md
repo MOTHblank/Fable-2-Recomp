@@ -72,12 +72,33 @@ not been verified. Compare identical scenes at 1x and 2x with the option
 off/on, check depth/stencil and zone transitions for corruption, and use
 `FABLE2_FPS_METER=1` for the rate and hitch metrics.
 
+## Batch 4: experimental CPU terrain and skinning
+
+[MOTHblank/rexglue-sdk#4](https://github.com/MOTHblank/rexglue-sdk/pull/4)
+(`1e8dcf1ea5f1a8087b65757aa04fc3793c6d4023`) adapts upstream SDK bbd980029d and 22ef700ec1 to both
+D3D12 and Vulkan. Known Fable II terrain and skinning vertex shaders can
+compute the CPU-visible output without waiting for GPU readback. The GPU
+draw and cache invalidation remain; mixed vertex/pixel exports and unknown
+ranges are not substituted. The CPU paths check physical bounds and guest
+heap access, index/constant bounds, export layout and texture sampling bounds.
+Unsupported enabled candidates fall back to synchronous GPU readback; other
+shaders keep the existing policy.
+
+Both game and SDK switches remain off by default. Explicit SDK cvars take
+precedence. Unlike upstream #149, this does not globally disable fast
+memexport readback. CPU/GPU numerical parity, actual CPU freshness of input
+ranges, memory synchronization and measured performance are not yet validated.
+Check each switch independently with exact GPU readback as the reference;
+inspect terrain edges, distant trees, animated characters, shadows and
+zone transitions on both backends. Disable the experimental options on any
+regression.
+
 ## Remaining candidates
 
 | Game PR / SDK commit | Prerequisite or reason to stage separately |
 | --- | --- |
 | #150 / 80e0b5cf3d | CPU extent option implemented; depth-transfer elision deferred until overwrite coverage and failed-draw handling are proven |
-| #149 / bbd980029d, 22ef700ec1 | CPU terrain/skinning; review backend-specific memexport/readback and buffer synchronization |
+| #149 / bbd980029d, 22ef700ec1 | CPU terrain/skinning paths ported, opt-in; numerical parity and synchronization validation outstanding |
 | #151 / a56e5ae015 | GPU memory invalidation when physical memory becomes writable; do not disable page refresh until callback correctness is verified |
 | #158 / e0c7207933 | Frame-start synchronization; preserve the fork's frame limiter and present pacing |
 | #188 | Deferred texture-morph release; verify Present and guest context ownership |

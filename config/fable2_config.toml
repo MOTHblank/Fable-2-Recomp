@@ -200,6 +200,12 @@ dog_fur_depth_bias = true
 # Does not discard depth/stencil transfers. Default: false.
 faster_render_targets = false
 
+# Experimental CPU terrain tessellation and skinning memexport. The GPU
+# still executes the draw; supported vertex exports can avoid GPU readback.
+# D3D12 and Vulkan. Disabled until validated on this fork. Restart to apply.
+terrain_tess_cpu = false
+skinning_cpu = false
+
 [perf]
 # NtYieldExecution batching for the hot-function overrides (see
 # src/core/hotfunc/hotfunc_yield.h): every Nth guest yield does the real

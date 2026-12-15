@@ -132,6 +132,9 @@ struct Values {
   bool dog_fur_depth_bias = true;
   // Opt-in CPU draw-extent estimation for the default D3D12 plugin.
   bool faster_render_targets = false;
+  // Experimental CPU memexport paths for known Fable II shaders.
+  bool terrain_tess_cpu = false;
+  bool skinning_cpu = false;
   // [perf] - hot-function override tuning.
   // hotfunc_yield_every: NtYieldExecution batching factor for the hotfunc
   // overrides (see src/core/hotfunc/hotfunc_yield.h). Every Nth call does
