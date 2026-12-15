@@ -77,6 +77,8 @@ struct ScopedPose {
   uint32_t camera = 0, vtable = 0;
   uint64_t epoch = 0;
   PoseWords saved{};
+  std::array<uint32_t,16> lens_saved{};
+  std::array<bool,16> lens_mask{};
   bool applied = false;
 
   bool Apply(PPCContext& ctx) {
@@ -107,10 +109,27 @@ struct ScopedPose {
     const PoseWords desired{0,0,bits(pose.eye.x),bits(pose.eye.y),bits(pose.eye.z),
       bits(q.x),bits(q.y),bits(q.z),bits(q.w),bits(q.x),bits(q.y),bits(q.z),bits(q.w),
       0,0,bits(1.0f)};
+    lens_mask = LensMask(request.lens);
+    std::array<uint32_t,16> lens_desired{};
+    for (size_t i=0;i<lens_mask.size();++i) {
+      if (!lens_mask[i]) continue;
+      const uint32_t addr = camera + kLensOffsets[i];
+      if (!Writable(*mem,addr) || !ReadWord(*mem,addr,lens_saved[i])) return false;
+    }
+    if (request.lens.fov != 0)
+      lens_desired[0] = lens_desired[1] = bits(request.lens.fov * 0.017453292519943295f);
+    if (request.lens.dof == DofMode::Focus) {
+      const auto dof = FocusValues(request.lens);
+      for (size_t i=0;i<dof.size();++i)
+        lens_desired[i+2] = lens_desired[i+8] = bits(dof[i]);
+      lens_desired[14] = lens_desired[15] = bits(1.0f);
+    }
     camera_override_in_progress = true;
     applied = true;
     for (size_t i = 0; i < kPoseOffsets.size(); ++i)
       WriteWord(*mem, camera + kPoseOffsets[i], desired[i]);
+    for (size_t i=0;i<lens_mask.size();++i)
+      if (lens_mask[i]) WriteWord(*mem,camera+kLensOffsets[i],lens_desired[i]);
     return true;
   }
 
@@ -126,8 +145,14 @@ struct ScopedPose {
       for (uint32_t offset : kPoseOffsets)
         if (!Writable(*mem, camera + offset)) { safe = false; break; }
     if (safe)
+      for (size_t i=0;i<lens_mask.size();++i)
+        if (lens_mask[i] && !Writable(*mem,camera+kLensOffsets[i])) { safe=false; break; }
+    if (safe) {
       for (size_t i = 0; i < kPoseOffsets.size(); ++i)
         WriteWord(*mem, camera + kPoseOffsets[i], saved[i]);
+      for (size_t i=0;i<lens_mask.size();++i)
+        if (lens_mask[i]) WriteWord(*mem,camera+kLensOffsets[i],lens_saved[i]);
+    }
     camera_override_in_progress = false;
   }
   ScopedPose() = default;
@@ -141,8 +166,8 @@ struct ScopedPose {
 inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
   const auto epoch = worldthread::LoadEpoch();
   const auto request = Freeze().Get(epoch, FreezeSession::Clock::now());
-  if (!request.generation) return false;
-  auto fail = [&] { Freeze().Cancel(request.generation); return false; };
+  if (!request.generation) { SyncPhotoInput(); return false; }
+  auto fail = [&] { Freeze().Cancel(request.generation); SyncPhotoInput(); return false; };
   const uint32_t self = ctx.r3.u32;
   if (request.world && request.world != self) return fail();
   auto* mem = mouselook::memory_ref().load(std::memory_order_acquire);
@@ -158,6 +183,7 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
       !freeze_detail::Field(*mem, cameras, 0, probe)) return fail();
   if (!Freeze().Accept(request.generation, worldthread::LoadEpoch(),
                        FreezeSession::Clock::now(), self)) return false;
+  if (!request.interactive) SyncPhotoInput();
   if (request.interactive) {
     TickPhotoInput(request.generation, epoch);
     if (Freeze().Get(epoch, FreezeSession::Clock::now()).generation != request.generation)

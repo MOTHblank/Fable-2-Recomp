@@ -175,6 +175,7 @@ class Fable2App : public rex::ReXApp {
   }
 
   void OnPostSetup() override {
+    fable2::photomode::SetPhotoHost(static_cast<rex::input::InputSystem*>(runtime()->input_system()));
     fable2::photomode::SetPhotoFocus(window() && window()->HasFocus());
     fable2::branding::Apply(window());
     fable2::menu::SetQuitHandler([this] {
@@ -486,7 +487,8 @@ class Fable2App : public rex::ReXApp {
     // right-stick state. The later camera hook only drains/classifies frames.
     rex::input::mnk::SetMouseMotionCallback([](float dx, float dy, bool reset) {
       if (reset) fable2::mouselook::request_reset();
-      else fable2::mouselook::add_delta(dx, dy);
+      if (fable2::photomode::RoutePhotoMouse(dx,dy,reset)) return;
+      if (!reset) fable2::mouselook::add_delta(dx, dy);
     });
     // NOTE: the hero/dog readback fix (readback_resolve_force_addresses) is a
     // GPU-PLUGIN cvar, so it is seeded in OnPostSetup() (after the plugin is
@@ -528,6 +530,7 @@ class Fable2App : public rex::ReXApp {
   void OnShutdown() override {
     fable2::photomode::SetPhotoFocus(false);
     fable2::photomode::Freeze().Stop();
+    fable2::photomode::SetPhotoHost(nullptr);
     // Join prompt scanner before guest memory unmaps. The old detached worker
     // could otherwise outlive this runtime and access freed arena pages.
     fable2::buttonprompts::Stop();

@@ -22,6 +22,8 @@ SDK_PIN = "babc769a94be5618010abfd075ed84f3c2bc09f5"
 # replaces a *gitlink*, so "git apply --reverse --check" cannot verify the
 # whole patch on this fork even when the code is present.
 BAKED_SDK_PINS = {
+    "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
+    "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
     "92ddff153f98b9bdd385bbf72cf0dca9a7cda4b3",  # Original integrated fixes
     "cc5f03dd0488720a0f277412d7c36b63964d5b18",  # Two-controller menu fix
     "8f89aeee12738818ccf8d10b4273f6aa3016d77f",  # Fable input/renderer integration
@@ -44,6 +46,8 @@ BAKED_SDK_PINS = {
 # do not try to apply the old downstream patches again. Verify each area so
 # a partial or edited SDK checkout still fails rather than silently drifting.
 BAKED_FOLLOWUP_PINS = {
+    "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
+    "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
     "8f89aeee12738818ccf8d10b4273f6aa3016d77f",
     "8a60ee22668e499e674abdbd4c4a6926912d9c9b",
     "633c0bae58127c0080a356d40bc76dc2169538bd",
@@ -95,6 +99,8 @@ BAKED_FOLLOWUP_MARKERS = {
 # F6/graphics integration in our writable SDK fork (himdo PR #51 / SDK #4).
 # A missing renderer component must fail before a partially updated DLL is built.
 GRAPHICS_SDK_PINS = {
+    "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
+    "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
     "633c0bae58127c0080a356d40bc76dc2169538bd",
     "15f5a3d55941e2955d030073dd7569f90753e292",
     "bfca57d54eb041baeaba95f79a9d2dc68feb7dfb",
@@ -109,6 +115,8 @@ GRAPHICS_SDK_PINS = {
     "b7bc6547efe1e14174d58ba2df0bbceda5036cd3",  # Ignore transition-only mouse motion for prompt ownership
 }
 NATIVE_PACING_PINS = {
+    "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
+    "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
     "9540f310ad4f87813cf3f2cf21ef4de44d0bbdab",
     "10a5865d0fde9119794b5f6860f0d5edc8dee4ab",
     "3a670a16f583b816f4dafcd765eb9d9f1dbab714",
@@ -128,6 +136,8 @@ NATIVE_PACING_MARKERS = {
 }
 
 NATIVE_IO_PINS = {
+    "9094b83abbbedd7158c5be280f7fc583052ebc41",  # Independent host camera input
+    "0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9",  # D3D12 frame-start sync
     "10a5865d0fde9119794b5f6860f0d5edc8dee4ab",
     "3a670a16f583b816f4dafcd765eb9d9f1dbab714",
     "545b63094bf0e7011c35f2a82bebfb696c3f9d2a",
@@ -417,6 +427,21 @@ def main():
             fail("graphics SDK port is incomplete:\n  "
                  + "\n  ".join(missing_graphics))
         print("Graphics effects, overlays and config saving integrated (verified).")
+
+    if head == "9094b83abbbedd7158c5be280f7fc583052ebc41":
+        for relative, markers in {
+            "include/rex/input/input_system.h": ("rex_poll_host_pad",),
+            "src/input/input_system.cpp": ("rex_poll_host_pad",),
+            "include/rex/input/mnk/mnk_input_driver.h": ("rex_set_host_camera_mouse",),
+            "src/input/mnk/mnk_input_driver.cpp": ("rex_set_host_camera_mouse", "host_camera_mouse"),
+            "src/system/rexruntime.def": ("rex_poll_host_pad", "rex_set_host_camera_mouse"),
+        }.items():
+            try:
+                body = (source / relative).read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                body = ""
+            if not all(marker in body for marker in markers):
+                fail(f"host camera SDK integration is incomplete: {relative}")
 
     # Keep follow-up fixes idempotent on the pinned checkout and on approved
     # SDK forks which already bake in the original runtime fixes.
