@@ -118,6 +118,23 @@ playback, dynamic buffers, zone changes and reallocated textures on both
 backends. Restore the default if stale or missing geometry or video appears.
 No measured performance gain is claimed.
 
+## Batch 6: optional D3D12 frame-start synchronization
+
+[MOTHblank/rexglue-sdk#6](https://github.com/MOTHblank/rexglue-sdk/pull/6)
+(`0ea66b03d0f0b12d82b40f45bcd743f47eebf2f9`) adapts upstream SDK `e0c7207933`.
+At guest frame opening, the D3D12 command processor can wait for the last
+already-submitted fence. It merges this wait with the existing queue-limit
+fence check, rejects an incomplete wait when enabled and never waits on the
+open command list. Present pacing, frame limiters and Vulkan are unchanged.
+
+The game exposes `[patches] gpu_frame_sync = false`. Enabling it seeds
+`gpu_sync_at_frame_start` for the default Windows D3D12 plugin if no
+explicit SDK override exists. Unlike upstream #158, it is opt-in pending
+native validation. Compare flicker on distant trees, dog textures and
+lighting with identical scenes at elevated internal resolutions. Measure
+frame pacing and throughput; GPU-bound scenes may slow down. Source checks
+passed; native build, fence failure behavior and gameplay remain untested.
+
 ## Remaining candidates
 
 | Game PR / SDK commit | Prerequisite or reason to stage separately |
@@ -125,7 +142,7 @@ No measured performance gain is claimed.
 | #150 / 80e0b5cf3d | CPU extent option implemented; depth-transfer elision deferred until overwrite coverage and failed-draw handling are proven |
 | #149 / bbd980029d, 22ef700ec1 | CPU terrain/skinning paths ported, opt-in; numerical parity and synchronization validation outstanding |
 | #151 / a56e5ae015 | Physical invalidation ported; persistent uploads are opt-in pending runtime coherency validation |
-| #158 / e0c7207933 | Frame-start synchronization; preserve the fork's frame limiter and present pacing |
+| #158 / e0c7207933 | D3D12 frame-start synchronization ported, opt-in; native validation outstanding |
 | #188 | Deferred texture-morph release; verify Present and guest context ownership |
 | #269 | Shadow receiver stability; verify both supported XEX profiles and existing hooks |
 | #287 / 62d4f25796 | Vulkan shader and blank-frame fixes ported in batch 2; Linux compiler workarounds deferred |

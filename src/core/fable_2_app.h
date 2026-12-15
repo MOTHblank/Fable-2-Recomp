@@ -254,6 +254,14 @@ class Fable2App : public rex::ReXApp {
         REXSYS_WARN("[fable2-config] clear_memory_page_state cvar unavailable");
     }
 
+    // This SDK cvar is registered only by D3D12. Do not seed Vulkan or
+    // override a user-supplied SDK setting.
+    if (use_default_d3d12_plugin_ && fable2::config::Get().gpu_frame_sync &&
+        rex::cvar::GetFlagSource("gpu_sync_at_frame_start") == rex::cvar::Source::kDefault) {
+      if (!rex::cvar::SetFlagByName("gpu_sync_at_frame_start", "true"))
+        REXSYS_WARN("[fable2-config] gpu_sync_at_frame_start cvar unavailable");
+    }
+
     // Feed the F3 debug overlay with guest FPS (below). The GPU plugin
     // records per-guest-swap frame timing into the shared perf registry
     // (rex::perf, state lives in rexruntime.dll and is shared with the

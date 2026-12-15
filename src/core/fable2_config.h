@@ -135,6 +135,8 @@ struct Values {
   // Experimental CPU memexport paths for known Fable II shaders.
   bool terrain_tess_cpu = false;
   bool skinning_cpu = false;
+  // Optional D3D12 wait for previous GPU submissions at guest frame start.
+  bool gpu_frame_sync = false;
   // [perf] - hot-function override tuning.
   // hotfunc_yield_every: NtYieldExecution batching factor for the hotfunc
   // overrides (see src/core/hotfunc/hotfunc_yield.h). Every Nth call does
