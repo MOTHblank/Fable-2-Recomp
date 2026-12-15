@@ -371,6 +371,17 @@ try
         MouseInvertY = true,
         MouseDeadzoneCompensation = 4000,
         MouseFlickBufferPolls = 7,
+        MouseDirectAim = true,
+        MouseAimSens = 0.0012,
+        MouseAimYRatio = 1.5,
+        MouseAimInvertY = true,
+        MouseAimRelease = false,
+        MouseAimStickiness = 0.25,
+        MouseAimMagnetSpeed = 0.8,
+        MouseAimAssist = 2.5,
+        MouseAimWheel = false,
+        MouseAimHopMs = 250,
+        MouseAimSuppressKeyboardSticks = false,
         UnlockWebsite = true,
         UnlockCe = false,
         SkipIntroVideos = true,
@@ -391,6 +402,17 @@ try
     Require(readBack.MouseInvertY, "invert Y roundtrip failed");
     Require(readBack.MouseDeadzoneCompensation == 4000, "deadzone roundtrip failed");
     Require(readBack.MouseFlickBufferPolls == 7, "mouse flick buffer roundtrip failed");
+    Require(readBack.MouseDirectAim == true, "DirectAim roundtrip failed");
+    Require(readBack.MouseAimSens == 0.0012, "AimSens roundtrip failed");
+    Require(readBack.MouseAimYRatio == 1.5, "AimYRatio roundtrip failed");
+    Require(readBack.MouseAimInvertY == true, "AimInvertY roundtrip failed");
+    Require(readBack.MouseAimRelease == false, "AimRelease roundtrip failed");
+    Require(readBack.MouseAimStickiness == 0.25, "AimStickiness roundtrip failed");
+    Require(readBack.MouseAimMagnetSpeed == 0.8, "AimMagnetSpeed roundtrip failed");
+    Require(readBack.MouseAimAssist == 2.5, "AimAssist roundtrip failed");
+    Require(readBack.MouseAimWheel == false, "AimWheel roundtrip failed");
+    Require(readBack.MouseAimHopMs == 250, "AimHopMs roundtrip failed");
+    Require(readBack.MouseAimSuppressKeyboardSticks == false, "AimSuppressKeyboardSticks roundtrip failed");
     Require(!readBack.UnlockCe, "unlock_ce roundtrip failed");
     Require(readBack.SkipIntroVideos, "skip_intro_videos roundtrip failed");
     Require(readBack.DisableMotionBlur, "disable_motion_blur roundtrip failed");
@@ -445,6 +467,42 @@ try
     Require(migratedInput.MouseLookScale == 768 && migratedInput.MouseLookScaleY == 768,
         "old single-axis sensitivity did not migrate to vertical axis");
     Require(migratedInput.MouseFlickBufferPolls == 4, "old config did not receive default mouse buffer");
+    Require(migratedInput.MouseDirectAim == false, "old config did not receive default mouse_direct_aim");
+    Require(migratedInput.MouseAimSens == 0.0007, "old config did not receive default mouse_aim_sens");
+    Require(migratedInput.MouseAimYRatio == 1.0, "old config did not receive default mouse_aim_y_ratio");
+    Require(migratedInput.MouseAimInvertY == false, "old config did not receive default mouse_aim_invert_y");
+    Require(migratedInput.MouseAimRelease == true, "old config did not receive default mouse_aim_release");
+    Require(migratedInput.MouseAimStickiness == 0.1, "old config did not receive default mouse_aim_stickiness");
+    Require(migratedInput.MouseAimMagnetSpeed == 0.35, "old config did not receive default mouse_aim_magnet_speed");
+    Require(migratedInput.MouseAimAssist == 1.0, "old config did not receive default mouse_aim_assist");
+    Require(migratedInput.MouseAimWheel == true, "old config did not receive default mouse_aim_wheel");
+    Require(migratedInput.MouseAimHopMs == 100, "old config did not receive default mouse_aim_hop_ms");
+    Require(migratedInput.MouseAimSuppressKeyboardSticks == true, "old config did not receive default mouse_aim_suppress_keyboard_sticks");
+    string aimPath = Path.Combine(testDirectory, "aim-config.toml");
+    File.WriteAllText(aimPath, "[input]\nmouse_direct_aim = true # opt in\nmouse_aim_sens = nan\nmouse_aim_y_ratio = 99\nmouse_aim_stickiness = 2\nmouse_aim_magnet_speed = -3\nmouse_aim_assist = 0\nmouse_aim_hop_ms = 9_000\nunknown_aim = 42\n[custom]\nkeep = true\n");
+    var aim = Fable2ConfigFile.Read(aimPath);
+    Require(aim.MouseDirectAim && !aim.MouseDirectLook, "inactive aim preference should survive");
+    Require(aim.MouseAimSens == 0.0007 && aim.MouseAimYRatio == 1.0, "invalid decimal defaults");
+    Require(aim.MouseAimStickiness == 0.5 && aim.MouseAimMagnetSpeed == 0, "aim bounds");
+    Require(aim.MouseAimAssist == 1 && aim.MouseAimHopMs == 1000, "assist/interval normalization");
+    aim.MouseAimSens = 0.00005;
+    aim.MouseAimYRatio = double.PositiveInfinity;
+    aim.MouseAimAssist = 4.0;
+    var originalCulture = System.Globalization.CultureInfo.CurrentCulture;
+    try
+    {
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        Fable2ConfigFile.Write(aimPath, aim);
+        var rereadAim = Fable2ConfigFile.Read(aimPath);
+        Require(rereadAim.MouseAimSens == 0.00005 && rereadAim.MouseAimYRatio == 1 && rereadAim.MouseAimAssist == 4,
+            "culture-independent aim serialization");
+    }
+    finally { System.Globalization.CultureInfo.CurrentCulture = originalCulture; }
+    string aimText = File.ReadAllText(aimPath);
+    Require(aimText.Contains("mouse_direct_aim = true # opt in"), "aim inline comment lost");
+    Require(aimText.Contains("unknown_aim = 42") && aimText.Contains("[custom]") && aimText.Contains("keep = true"),
+        "unknown aim config lost");
+    Require(aimText.Contains("mouse_aim_assist = 4.0"), "aim decimal TOML type");
     // Second write: update a value and preserve unknown sections/keys.
     File.AppendAllText(advPath, "\n[custom_section]\nsome_key = \"keep me\"\n");
     advanced.MouseLookScale = 1024;

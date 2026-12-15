@@ -296,6 +296,7 @@
                            FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,0"
                            TextWrapping="Wrap" />
                 <CheckBox x:Name="MouseLookCheck" IsChecked="True" Margin="0,10,0,0"
+                          Content="Enable mouse look" Checked="MouseAimModeChanged" Unchecked="MouseAimModeChanged"
                           Foreground="{StaticResource TextBrush}" />
                 <TextBlock Text="CAMERA INPUT MODE" Style="{StaticResource FieldLabel}"
                            Margin="0,14,0,5" />
@@ -383,6 +384,111 @@
                 <TextBlock Text="Native stick mode only. Preserves motion clipped by the game's stick limit. Higher values turn farther per flick, but can continue turning briefly after you stop. Zero disables it."
                            FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"
                            TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Panel}" Margin="0,18,0,0">
+              <StackPanel>
+                <TextBlock Text="Ranged mouse aim" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Experimental, single-player only. Requires Mouse look and Direct camera mode. Changes apply after restarting the game."
+                           FontSize="12" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
+                <CheckBox x:Name="MouseDirectAimCheck" Content="Enable direct ranged aiming (experimental)"
+                          IsChecked="False" Margin="0,10,0,0"
+                          Foreground="{StaticResource TextBrush}" Checked="MouseAimModeChanged" Unchecked="MouseAimModeChanged" />
+                <TextBlock x:Name="MouseAimStatus" Text="Disabled" Margin="0,6,0,0"
+                           FontSize="12" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
+                <TextBlock Text="RETICLE" Style="{StaticResource FieldLabel}" Margin="0,14,0,0" />
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="100" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Reticle sensitivity (units / pixel)" TextWrapping="Wrap" />
+                    <TextBlock Text="0.00001–0.01" FontSize="11" Foreground="{StaticResource MutedTextBrush}" />
+                  </StackPanel>
+                  <TextBox x:Name="MouseAimSensBox" Grid.Column="1" Text="0.0007" TextAlignment="Center"
+                           VerticalContentAlignment="Center" AutomationProperties.Name="Reticle sensitivity (units / pixel)" />
+                </Grid>
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="100" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Vertical sensitivity ratio" TextWrapping="Wrap" />
+                    <TextBlock Text="0.1–4" FontSize="11" Foreground="{StaticResource MutedTextBrush}" />
+                  </StackPanel>
+                  <TextBox x:Name="MouseAimYRatioBox" Grid.Column="1" Text="1.0" TextAlignment="Center"
+                           VerticalContentAlignment="Center" AutomationProperties.Name="Vertical sensitivity ratio" />
+                </Grid>
+                <CheckBox x:Name="MouseAimInvertYCheck" Content="Invert vertical reticle movement"
+                          IsChecked="False" Margin="0,10,0,0"
+                          Foreground="{StaticResource TextBrush}" />
+                <CheckBox x:Name="MouseAimSuppressKeyboardSticksCheck" Content="Suppress keyboard stick bindings while aiming"
+                          IsChecked="True" Margin="0,10,0,0"
+                          Foreground="{StaticResource TextBrush}" />
+                <TextBlock Text="TARGET SELECTION" Style="{StaticResource FieldLabel}" Margin="0,14,0,0" />
+                <CheckBox x:Name="MouseAimReleaseCheck" Content="Release highlighted targets with mouse movement"
+                          IsChecked="True" Margin="0,10,0,0"
+                          Foreground="{StaticResource TextBrush}" />
+                <TextBlock Text="Stickiness, magnetism, aim assist and wheel switching require target release. Controller input retains priority."
+                           FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="100" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Target stickiness (cursor units)" TextWrapping="Wrap" />
+                    <TextBlock Text="0–0.5" FontSize="11" Foreground="{StaticResource MutedTextBrush}" />
+                  </StackPanel>
+                  <TextBox x:Name="MouseAimStickinessBox" Grid.Column="1" Text="0.1" TextAlignment="Center"
+                           VerticalContentAlignment="Center" AutomationProperties.Name="Target stickiness (cursor units)" />
+                </Grid>
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="100" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Magnetism speed (units / second; 0 = off)" TextWrapping="Wrap" />
+                    <TextBlock Text="0–5" FontSize="11" Foreground="{StaticResource MutedTextBrush}" />
+                  </StackPanel>
+                  <TextBox x:Name="MouseAimMagnetSpeedBox" Grid.Column="1" Text="0.35" TextAlignment="Center"
+                           VerticalContentAlignment="Center" AutomationProperties.Name="Magnetism speed (units / second; 0 = off)" />
+                </Grid>
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="100" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Aim assist multiplier (1 = native)" TextWrapping="Wrap" />
+                    <TextBlock Text="0.5–8" FontSize="11" Foreground="{StaticResource MutedTextBrush}" />
+                  </StackPanel>
+                  <TextBox x:Name="MouseAimAssistBox" Grid.Column="1" Text="1.0" TextAlignment="Center"
+                           VerticalContentAlignment="Center" AutomationProperties.Name="Aim assist multiplier (1 = native)" />
+                </Grid>
+                <CheckBox x:Name="MouseAimWheelCheck" Content="Wheel target switching (up/right, down/left)"
+                          IsChecked="True" Margin="0,10,0,0"
+                          Foreground="{StaticResource TextBrush}" />
+                <Grid Margin="0,10,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="100" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,8,0">
+                    <TextBlock Text="Minimum switching interval (ms)" TextWrapping="Wrap" />
+                    <TextBlock Text="0–1000" FontSize="11" Foreground="{StaticResource MutedTextBrush}" />
+                  </StackPanel>
+                  <TextBox x:Name="MouseAimHopMsBox" Grid.Column="1" Text="100" TextAlignment="Center"
+                           VerticalContentAlignment="Center" AutomationProperties.Name="Minimum switching interval (ms)" />
+                </Grid>
+                <TextBlock Text="Use a decimal point for numeric settings. Values outside the displayed ranges are rejected on Save."
+                           FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                <Button Content="Reset ranged aim defaults" Click="ResetMouseAimClicked" Style="{StaticResource SecondaryButton}"
+                        Margin="0,12,0,0" HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
           </StackPanel>
