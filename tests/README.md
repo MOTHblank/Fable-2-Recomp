@@ -11,6 +11,8 @@ tests\run_native_tests.cmd
 
 Python tests also cover Debug/Release SDK staging with synthetic
 files, including failure when Debug DLLs or import libraries are missing.
+Manifest staging tests cover byte-preserving merges, CRLF, idempotence,
+and safe failure when replacing a staged manifest.
 The native runner needs a VS x64 developer shell with Clang and the patched
 SDK source. An optional first argument selects that source tree. It checks
 audio pacing, host FPS limiting (including 144), FPS metering and the version

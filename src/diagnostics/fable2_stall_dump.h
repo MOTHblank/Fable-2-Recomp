@@ -34,7 +34,7 @@ namespace fable2_stall_dump {
 inline FILE* slog() {
   static FILE* f = []() -> FILE* {
     // Release build: don't create the stall-dump log file. sline/dump_threads
-    // are all null-guarded, so the detector stays live but writes nothing.
+    // are null-guarded; the detector does not start when logging is disabled.
     return nullptr;
     // char dir[MAX_PATH] = {0};
     // if (!GetModuleFileNameA(nullptr, dir, MAX_PATH)) return nullptr;
@@ -119,32 +119,35 @@ inline bool safe_read(const void* p, void* dst, size_t n) {
 }
 
 inline void dump_threads(uint32_t render_tid) {
+  if (!slog()) return;
   const int64_t unix_ms = (int64_t)GetTickCount64();
   sline("# stall dump unix_ms=%lld render_tid=0x%08X", (long long)unix_ms,
         render_tid);
   HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
   if (snap == INVALID_HANDLE_VALUE) return;
   const uint32_t pid = GetCurrentProcessId();
+  const uint32_t self_tid = GetCurrentThreadId();
   THREADENTRY32 te{};
   te.dwSize = sizeof(te);
   if (Thread32First(snap, &te)) {
     do {
-      if (te.th32OwnerProcessID != pid) continue;
+      if (te.th32OwnerProcessID != pid || te.th32ThreadID == self_tid) continue;
       uintptr_t rip = 0, rsp = 0;
       uint8_t st[64] = {};
       HANDLE th = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME |
                                  THREAD_QUERY_INFORMATION,
                              FALSE, te.th32ThreadID);
       if (th) {
-        SuspendThread(th);
-        CONTEXT c{};
-        c.ContextFlags = CONTEXT_FULL;
-        if (GetThreadContext(th, &c)) {
-          rip = c.Rip;
-          rsp = c.Rsp;
-          safe_read((const void*)rsp, st, sizeof(st));
+        if (SuspendThread(th) != static_cast<DWORD>(-1)) {
+          CONTEXT c{};
+          c.ContextFlags = CONTEXT_FULL;
+          if (GetThreadContext(th, &c)) {
+            rip = c.Rip;
+            rsp = c.Rsp;
+            safe_read((const void*)rsp, st, sizeof(st));
+          }
+          ResumeThread(th);
         }
-        ResumeThread(th);
         CloseHandle(th);
       }
       // One line per thread; stack words as 64-bit hex for offline mapping.
@@ -168,6 +171,7 @@ inline void dump_threads(uint32_t render_tid) {
 }
 
 inline void loop() {
+  if (!slog()) return;
   Sleep(3000);
   sline("== stall dumper thread alive");
   int64_t last_dump_us = 0;
@@ -194,6 +198,7 @@ inline void loop() {
 struct Registrar {
   std::thread t;
   Registrar() {
+    if (!slog()) return;
     t = std::thread(&loop);
     t.detach();
   }
