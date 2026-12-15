@@ -74,7 +74,8 @@ inline std::array<std::string, kNames.size()> Translate(std::string_view map,
       const auto vk = input_detail::ParseKey(key);
       if (vk != rex::ui::VirtualKey::kNone &&
           input_detail::ToUpper(key) != input_detail::ToUpper(reserved_key) &&
-          input_detail::ToUpper(key) != "F5") {
+          input_detail::ToUpper(key) != "F5" &&
+          input_detail::ToUpper(key) != "F6") {
         input_detail::Mapping mapping{};
         input_detail::FillGuestTarget(mapping, guest);
         int target = TargetIndex(mapping);
