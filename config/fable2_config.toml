@@ -85,7 +85,8 @@ mouse_direct_look = false
 
 # Experimental single-player ranged aim. Requires mouse_direct_look = true
 # and a recent native aim-cursor update while guest pad Y is held.
-# Existing controller/WASD left-stick input is preserved. Off by default.
+# Controller axes are preserved; keyboard stick bindings are suppressed while aiming.
+# Off by default.
 mouse_direct_aim = false
 mouse_aim_sens = 0.0007
 mouse_aim_y_ratio = 1.0
@@ -101,6 +102,8 @@ mouse_aim_assist = 1.0
 # Wheel up/down hops right/left through native target selection.
 mouse_aim_wheel = true
 mouse_aim_hop_ms = 100 # minimum interval in ms (0..1000)
+# Suppress only keyboard stick bindings while native ranged aim is detected.
+mouse_aim_suppress_keyboard_sticks = true
 
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick

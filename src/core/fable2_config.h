@@ -71,6 +71,7 @@ struct Values {
   double mouse_aim_assist = 1.0;
   bool mouse_aim_wheel = true;
   int32_t mouse_aim_hop_ms = 100;
+  bool mouse_aim_suppress_keyboard_sticks = true;
   // Both modes keep the game's right-stick camera pipeline authoritative.
   // Direct mode adds raw deltas to guest user 0's final merged XINPUT_STATE
   // at the XamInputGetState boundary; fallback lets the SDK synthesize it.
