@@ -32,4 +32,6 @@ clang++ -std=c++23 "%~dp0native\test_morph_release_scope.cpp" -o "%OUT%\morph-re
 "%OUT%\morph-release-scope.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_shadow_receiver.cpp" -o "%OUT%\shadow-receiver.exe" || exit /b 1
 "%OUT%\shadow-receiver.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_photo_freeze_session.cpp" -o "%OUT%\photo-freeze.exe" || exit /b 1
+"%OUT%\photo-freeze.exe" || exit /b 1
 exit /b 0

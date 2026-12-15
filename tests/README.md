@@ -44,3 +44,11 @@ projections without changing the input matrix.
 The frame-capture PNG test compiles the SDK-independent encoder with Clang or
 GCC and decodes its output with Python zlib, checking pixels and CRCs for short,
 exact-limit and multi-block deflate streams. It skips if no compiler is available.
+
+Photo freeze session tests cover duration bounds, expiry, load-epoch changes,
+world identity changes, cancellation and stale request rejection. The experimental
+host console command `photo freeze [1..30 seconds]` requests a camera-only world
+update; `photo off` cancels and `photo status` reports request state. It requires a
+loaded world and verified XEX, is off by default, and does not implement free-camera
+movement or input capture. Test in-game only with a disposable save: verify normal
+updates on exit, expiry, menus and reloads, and Lua command completion while frozen.

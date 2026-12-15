@@ -1,0 +1,71 @@
+// Experimental photo-mode freeze: bounded, tied to a single loaded world.
+#pragma once
+#include <chrono>
+#include <cstdint>
+#include <mutex>
+
+namespace fable2::photomode {
+class FreezeSession {
+ public:
+  using Clock = std::chrono::steady_clock;
+  struct Request {
+    uint64_t generation = 0;
+    uint64_t epoch = 0;
+    Clock::time_point deadline{};
+    uint32_t world = 0;
+    bool active = false;
+  };
+
+  bool Start(uint64_t epoch, Clock::time_point now, int seconds) {
+    if (!epoch || seconds < 1 || seconds > 30) return false;
+    std::lock_guard<std::mutex> lock(mu_);
+    request_ = {++generation_, epoch, now + std::chrono::seconds(seconds), 0, false};
+    return true;
+  }
+
+  void Stop() {
+    std::lock_guard<std::mutex> lock(mu_);
+    request_ = {};
+  }
+
+  Request Get(uint64_t epoch, Clock::time_point now) {
+    std::lock_guard<std::mutex> lock(mu_);
+    Expire(epoch, now);
+    return request_;
+  }
+
+  // A probe that belongs to a superseded request must not cancel or activate
+  // the newer one. A change of world identity cancels rather than re-arms.
+  bool Accept(uint64_t token, uint64_t epoch, Clock::time_point now, uint32_t world) {
+    std::lock_guard<std::mutex> lock(mu_);
+    Expire(epoch, now);
+    if (!token || request_.generation != token) return false;
+    if (!world || (request_.world && request_.world != world)) {
+      request_ = {};
+      return false;
+    }
+    request_.world = world;
+    request_.active = true;
+    return true;
+  }
+
+  void Cancel(uint64_t token) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (request_.generation == token) request_ = {};
+  }
+
+ private:
+  void Expire(uint64_t epoch, Clock::time_point now) {
+    if (request_.epoch != epoch || now >= request_.deadline) request_ = {};
+  }
+
+  std::mutex mu_;
+  uint64_t generation_ = 0;
+  Request request_{};
+};
+
+inline FreezeSession& Freeze() {
+  static FreezeSession session;
+  return session;
+}
+}  // namespace fable2::photomode
