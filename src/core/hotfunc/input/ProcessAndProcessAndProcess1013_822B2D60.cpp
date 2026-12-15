@@ -9,6 +9,7 @@
 #include "fable_2_pch.h"
 #include "mouse_look.h"
 #include "photo_input.h"
+#include "mouse_aim_runtime.h"
 
 #ifdef FABLE2_REMOTE_CONTROL
 extern "C" void Fable2StateProbeObservePad(uint32_t state_ptr);
@@ -124,6 +125,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
           static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbRxOffset)),
           static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbRyOffset))};
       if (fable2::photomode::RoutePhotoPad(pad)) {
+        if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
         rex::input::mnk::SetDirectMouseEligible(false);
         for (uint32_t offset = kButtonsOffset; offset <= kThumbRyOffset; offset += 2)
           REX_STORE_U16(state_ptr + offset, 0);
@@ -134,8 +136,17 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
 
   // XamInputGetState-style success is 0. Direct mouse belongs to guest user 0;
   // all other users must receive the original merged state byte-for-byte.
-  if (ctx.r3.u32 != 0 || user_index != 0 || state_ptr == 0 ||
-      !REXCVAR_GET(mouse_direct_look) || !REXCVAR_GET(mouse_look)) {
+  if (user_index != 0) return;
+  if (ctx.r3.u32 != 0 || state_ptr < 0x10000u || (state_ptr&3) ||
+      state_ptr>UINT32_MAX-15u || !REXCVAR_GET(mouse_direct_look) || !REXCVAR_GET(mouse_look)) {
+    if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+    return;
+  }
+  auto* mem=fable2::mouselook::memory_ref().load(std::memory_order_acquire);
+  auto* heap=mem?mem->LookupHeap(state_ptr+kButtonsOffset):nullptr;
+  if (!heap || mem->LookupHeap(state_ptr+15u)!=heap ||
+      heap->QueryRangeAccess(state_ptr+kButtonsOffset,state_ptr+15u)!=rex::memory::PageAccess::kReadWrite) {
+    if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
     return;
   }
 
@@ -152,6 +163,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
       (buttons & special_camera_buttons) != 0) {
     // LT = Look-At / Target Lock, LB = first-person, R3 = View Hero.
     // Those modes keep the SDK's ordinary virtual-stick mapping while active.
+    if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
     rex::input::mnk::SetDirectMouseEligible(false);
     return;
   }
@@ -160,6 +172,13 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   // is still only a native right-stick value; collision, authored framing and
   // camera constraints remain downstream in the game's own controller.
   rex::input::mnk::SetDirectMouseEligible(true);
+  if (fable2::config::Get().mouse_direct_aim) {
+    bool changed=false;
+    const bool aiming=fable2::mouseaim::Poll(fable2::worldthread::LoadEpoch(),
+        fable2::mouseaim::Allowed(),(buttons&rex::input::X_INPUT_GAMEPAD_Y)!=0,changed);
+    if (changed) fable2::mouselook::request_reset();
+    if (aiming) return; // keep both native sticks and all buttons unchanged
+  }
 
   float mouse_dx = 0.0f;
   float mouse_dy = 0.0f;

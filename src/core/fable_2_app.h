@@ -48,6 +48,7 @@
 #include "photo_input.h"
 #include "photo_dialog.h"
 #include "mouse_look.h"
+#include "mouse_aim_runtime.h"
 #include "menu_items.h"
 #include <rex/input/input_system.h>
 #include <rex/input/mnk/mnk_input_driver.h>
@@ -198,6 +199,7 @@ class Fable2App : public rex::ReXApp {
   }
 
   void OnWindowFocusChanged(bool focused) override {
+    if (!focused && fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
     fable2::photomode::SetPhotoFocus(focused);
   }
 
@@ -515,9 +517,15 @@ class Fable2App : public rex::ReXApp {
     // In Direct mode SDL3 relative motion is retained as raw displacement
     // until guest user 0's XamInputGetState wrapper merges it into the native
     // right-stick state. The later camera hook only drains/classifies frames.
+    fable2::mouseaim::aspect_source.store(&fable2::fitwindow::CurrentAspect);
     rex::input::mnk::SetMouseMotionCallback([](float dx, float dy, bool reset) {
-      if (reset) fable2::mouselook::request_reset();
+      if (reset) {
+        fable2::mouselook::request_reset();
+        if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+      }
       if (fable2::photomode::RoutePhotoMouse(dx,dy,reset)) return;
+      if (!reset && fable2::config::Get().mouse_direct_aim &&
+          fable2::mouseaim::Feed(fable2::worldthread::LoadEpoch(),dx,dy)) return;
       if (!reset) fable2::mouselook::add_delta(dx, dy);
     });
     // NOTE: the hero/dog readback fix (readback_resolve_force_addresses) is a
@@ -558,6 +566,8 @@ class Fable2App : public rex::ReXApp {
 
   // Join any diagnostic thread before the guest memory arena is destroyed.
   void OnShutdown() override {
+    fable2::mouseaim::Reset();
+    fable2::mouseaim::aspect_source.store(nullptr);
     fable2::photomode::SetPhotoFocus(false);
     fable2::photomode::Freeze().Stop();
     fable2::photomode::SetPhotoHost(nullptr);

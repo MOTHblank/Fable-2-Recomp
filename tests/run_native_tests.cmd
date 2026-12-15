@@ -60,4 +60,6 @@ clang++ -std=c++23 "%~dp0native\test_photo_shortcut.cpp" -o "%OUT%\photo-shortcu
 "%OUT%\photo-shortcut.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_photo_shortcut_store.cpp" -o "%OUT%\photo-shortcut-store.exe" || exit /b 1
 "%OUT%\photo-shortcut-store.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_mouse_aim_route.cpp" -o "%OUT%\mouse-aim-route.exe" || exit /b 1
+"%OUT%\mouse-aim-route.exe" || exit /b 1
 exit /b 0

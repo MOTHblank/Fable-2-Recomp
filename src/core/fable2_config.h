@@ -60,6 +60,11 @@ struct Values {
   // an empty/missing config can never wedge input.
   bool mouse_look = true;
   bool mouse_direct_look = false;  // Opt-in raw mouse -> native camera input.
+  // Experimental single-player ranged reticle route, requires Direct look.
+  bool mouse_direct_aim = false;
+  double mouse_aim_sens = 0.0007;
+  double mouse_aim_y_ratio = 1.0;
+  bool mouse_aim_invert_y = false;
   // Both modes keep the game's right-stick camera pipeline authoritative.
   // Direct mode adds raw deltas to guest user 0's final merged XINPUT_STATE
   // at the XamInputGetState boundary; fallback lets the SDK synthesize it.

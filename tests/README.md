@@ -198,3 +198,11 @@ rows; B cancels recording. Shortcut preferences are automatically saved to
 photo-shortcut.txt next to the executable, without rewriting TOML. This file
 overrides [photo_mode] gamepad_toggle; delete it to return to the TOML value.
 A failed save leaves the current run's selection active and reports failure.
+
+Experimental P2.2 direct ranged aim: enable mouse_direct_look and
+mouse_direct_aim under [input] in fable2_config.toml. Aim with the keyboard
+binding for Y (RMB by default); the native cursor must report recently before
+raw motion switches lanes. Mouse sensitivity defaults to 0.0007 cursor units
+per pixel, with aspect-adjusted Y and optional inversion. Single-player only;
+left-stick/WASD remains native, as does release of highlighted targets. The
+feature is off by default and bypassed in photo mode or with skipHash.

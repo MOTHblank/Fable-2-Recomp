@@ -173,3 +173,13 @@ header with the reason it is unobservable):
   if a patch ever targets an overridden function, re-apply it to the copy.
 - Regenerate all copies with: `python tools/make_hotfunc_overrides.py`
   (or pass function names to generate a subset).
+
+### Ranged aim (P2.2, experimental)
+
+`AimCursorUpdate_827B80B0` forwards to its original exactly once. When the
+opt-in Direct mouse aim route has a fresh guest user-0 Y poll and matching
+cursor owner, it adds bounded raw displacement to mapped +32/+36 cursor
+fields before the native update. The original target selection and clamp
+remain intact. The +60 highlight slot is only read; no weak-handle writes
+or guest helper calls are made. Based on upstream PR #183. No co-op support
+is claimed; seeing multiple cursor objects blocks the lane until Y release.
