@@ -22,6 +22,29 @@ All six source hunks applied with unique exact context. Source checks
 verified both rounding sites, clamp bounds and exponent extraction.
 This is not a native build or a GPU test.
 
+## Batch 2: Vulkan correctness
+
+Integrated as `6d60f62c535263afe8f15ea4c8528ea882e9cdba` via
+[MOTHblank/rexglue-sdk#2](https://github.com/MOTHblank/rexglue-sdk/pull/2),
+selectively adapting upstream SDK #57 (`62d4f25796`).
+
+- Redundant predicated forward jumps in SPIR-V pixel shaders are omitted only
+  when the intervening range has no incoming labels, predicate writes or
+  ending/unconditional execs. Both the control-flow and instruction reads
+  are bounded by the actual microcode storage. Vertex shaders and DXBC keep
+  their original behavior.
+- Capture and presentation ignore guest-output images that have never been
+  successfully refreshed, avoiding undefined image contents and Debug-only
+  assertion failures. Existing present gates and UI drawing are unchanged.
+- Five selected patch hunks matched uniquely; ten post-commit source checks
+  passed. The native SDK, generated SPIR-V and game have not been tested.
+
+For local verification, check Vulkan glass, bottles and shiny surfaces
+(e.g. Bowerstone Market), and check boot and capture before and after the
+first successfully rendered guest frame. Repeat on Debug and Release.
+Compare D3D12 as a control. Upstream Linux compiler flags and startup
+diagnostics are deferred.
+
 ## Remaining candidates
 
 | Game PR / SDK commit | Prerequisite or reason to stage separately |
@@ -32,7 +55,7 @@ This is not a native build or a GPU test.
 | #158 / e0c7207933 | Frame-start synchronization; preserve the fork's frame limiter and present pacing |
 | #188 | Deferred texture-morph release; verify Present and guest context ownership |
 | #269 | Shadow receiver stability; verify both supported XEX profiles and existing hooks |
-| #287 / 62d4f25796 | SPIR-V redundant predicated jumps and blank frame handling; separate from Linux compiler workarounds |
+| #287 / 62d4f25796 | Vulkan shader and blank-frame fixes ported in batch 2; Linux compiler workarounds deferred |
 
 ## Local verification
 
