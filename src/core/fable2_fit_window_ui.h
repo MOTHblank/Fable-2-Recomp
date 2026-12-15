@@ -34,6 +34,7 @@
 
 #pragma once
 
+#include "world_thread.h"
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
@@ -780,6 +781,13 @@ inline std::atomic<int64_t> g_menu_ms{0};  // last "[fitwin-menu]" report
 inline void OnGamefaceMessage(uint32_t level, uint32_t text) {
   std::string message;
   if (!detail::ReadGuestString(text, message) || message.empty()) return;
+  // Observe the load event even when layout logging is off.
+  if (message.rfind("fireEvent: ", 0) == 0) {
+    std::string event = message.substr(11);
+    while (!event.empty() && (event.back() == '\n' || event.back() == '\r' || event.back() == ' '))
+      event.pop_back();
+    if (event == "FINISHED_TRANSITIONING_TO_GAME") worldthread::NotifyLoadComplete();
+  }
   if (message.rfind("[fitwin-menu]", 0) == 0) {
     g_menu_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now().time_since_epoch())

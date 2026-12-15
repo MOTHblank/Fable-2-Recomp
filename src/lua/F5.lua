@@ -4,10 +4,9 @@
 -- listing available Lua scripts; pick one with up/down + A to run it.
 --
 -- Implementation model (matches the in-game Debug Menu / MultipageMenu):
--- a SINGLE persistent per-frame script is registered with the
--- GeneralScriptManager. The top-level below runs on every F5 press, but it
--- only registers the script the FIRST time; each subsequent press just sets a
--- "show" flag that the per-frame coroutine picks up on the next frame. This
+-- a SINGLE per-frame script is registered with the GeneralScriptManager
+-- only while the menu is active or tearing down. Repeated presses signal the
+-- existing script; once idle it exits so it cannot remain in future saves. This
 -- avoids re-registering a new script (and re-entering the menu box) on every
 -- press, which is what crashed the game on the second F5.
 --
@@ -204,6 +203,11 @@ if not st.registered then
         -- to re-open. This is what keeps a re-opened box from reusing a stale
         -- hovered-item index from the previous box.
         cooldown = 40
+      else
+        -- Retire the script once every menu and cooldown has completed.
+        st.registered = false
+        st.busy = false
+        return
       end
       coroutine.yield()
     end

@@ -10,6 +10,11 @@
 
 # Included from fable_2_manifest.toml via [entrypoint] includes.
 
+# World state update (vtable 0x8200249C slot 6), upstream #184/#195.
+# The host override services game Lua here, never on MainRenderLoop.
+[functions."0x821D43D8"]
+name = "GameWorldState_Update_821D43D8"
+
 # Legacy UITextPrompt drawable leaf. The surrounding analyzed functions start
 # at 0x82C12ED8 and 0x82C12F78, so this indirect vtable target has the exact
 # non-overlapping extent 0x82C12F18..0x82C12F78. Naming it lets the PC prompt

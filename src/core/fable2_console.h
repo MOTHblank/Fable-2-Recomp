@@ -60,7 +60,7 @@
 #define FABLE2_CONSOLE_HAVE_REXLOG 1
 #endif
 
-#define FABLE2_CONSOLE_BUILD "console-v11"
+#define FABLE2_CONSOLE_BUILD "console-v12"
 
 REXCVAR_DEFINE_BOOL(console_enabled, true, "Input",
                     "Developer command file transport (console\\in.txt / out.txt / state.txt "
@@ -132,9 +132,16 @@ struct State {
   bool scan_float = false;
   bool scan_active = false;
   bool autoexec_done = false;
-  // Lua command pump (console_pump.lua): the game runs it inside its own
-  // script update; the cprint hook sets pump_ready / lua_done from its markers.
-  std::atomic<bool> pump_ready{false};
+  // One-shot Lua commands. Render publishes work; only the world update
+  // may invoke RunScript. The cprint hook acknowledges readiness/completion.
+  // Epoch + 1, so zero always means not ready. A new load invalidates
+  // readiness immediately even before the next world service tick.
+  std::atomic<uint64_t> pump_ready_epoch{0};
+  std::atomic<uint64_t> pump_started_epoch{0};
+  std::atomic<bool> pump_install_wanted{false};
+  std::atomic<uint64_t> step_wanted{0};
+  std::atomic<uint64_t> step_inflight{0};
+  std::atomic<uint64_t> step_epoch{0};
   bool pump_requested = false;
   Clock::time_point pump_req_time{};
   std::string lua_pending;      // a Lua line held until the pump is ready
@@ -1477,25 +1484,105 @@ inline void write_state_file() {
   fs::rename(tmp, s.root / "console" / "state.txt", ec);
 }
 
-// Lua commands run inside the game's own script update (console_pump.lua), not
-// from this hook: calling RunScript per command from MainRenderLoop raced the
-// game's Lua and corrupted the VM. RunScript is used once, to install the pump.
-inline void start_pump(PPCContext& ctx, uint8_t* base) {
+// The render thread only requests initialization; the world services it.
+inline bool lua_ready() {
+  return S().pump_ready_epoch.load() == worldthread::LoadEpoch() + 1;
+}
+
+inline void start_pump(PPCContext& /*ctx*/, uint8_t* /*base*/) {
   State& s = S();
   s.pump_requested = true;
   s.pump_req_time = Clock::now();
-  const PPCContext saved = ctx;
-  try {
-    const std::string path = "scripts/recomp/console_pump.lua";
-    f5lua::run_external(ctx, base, &path);
-  } catch (...) {
-  }
-  ctx = saved;
+  s.pump_install_wanted.store(true);
 }
 
-// Hands one line to the pump: console_run.lua = `return <seq>, [==[line]==]`.
+enum class ScriptResult { Refused, Invoked, Uncertain };
+
+inline ScriptResult run_world_script(PPCContext& ctx, uint8_t* base, const char* path) {
+  const PPCContext saved = ctx;
+  ScriptResult result = ScriptResult::Uncertain;
+  try {
+    const std::string script = path;
+    result = f5lua::run_external(ctx, base, &script) ?
+        ScriptResult::Invoked : ScriptResult::Refused;
+  } catch (...) {
+    // A guest exception may happen after dispatch; never retry automatically.
+  }
+  ctx = saved;
+  return result;
+}
+
+inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
+  State& s = S();
+  // Run migration after a load. No console use is required to retire legacy
+  // scripts restored from older saves. Defer until the world has settled.
+  static uint64_t load_seen = 0;
+  static Clock::time_point cleanup_due{};
+  static Clock::time_point next_init_try{};
+  const auto now = Clock::now();
+  const uint64_t loaded = worldthread::LoadEpoch();
+  if (loaded != load_seen) {
+    load_seen = loaded;
+    cleanup_due = now + std::chrono::milliseconds(250);
+    s.pump_ready_epoch.store(0);
+    s.pump_started_epoch.store(0);
+  }
+  if (cleanup_due != Clock::time_point{}) {
+    if (now < cleanup_due) return;
+    cleanup_due = {};
+    s.pump_install_wanted.store(true);
+  }
+
+  if (s.pump_install_wanted.load() && now >= next_init_try) {
+    next_init_try = now + std::chrono::milliseconds(250);
+    if (s.pump_install_wanted.exchange(false) && !lua_ready() &&
+        s.pump_started_epoch.load() == 0) {
+      s.pump_started_epoch.store(loaded + 1);
+      const auto result = run_world_script(ctx, base, "scripts/recomp/console_pump.lua");
+      if (result == ScriptResult::Refused) {
+        s.pump_started_epoch.store(0);
+        s.pump_install_wanted.store(true);
+      }
+    }
+  }
+
+  // Only the world thread executes the script, and each published sequence
+  // is claimed at most once. An uncertain timeout cannot overwrite its file.
+  if (lua_ready()) {
+    const uint64_t seq = s.step_wanted.exchange(0);
+    if (seq != 0) {
+      if (s.step_epoch.load() != worldthread::LoadEpoch()) {
+        out("lua", "queued Lua command cancelled because the game loaded another world", true);
+        s.lua_done.store(seq);
+      } else {
+        const auto result = run_world_script(ctx, base, "scripts/recomp/console_step.lua");
+        if (result == ScriptResult::Refused) {
+          out("lua", "world thread refused the Lua command", true);
+          s.lua_done.store(seq);
+        }
+        // Uncertain dispatch remains in flight until the real acknowledgement.
+      }
+    }
+    f5lua::poll_world(ctx, base);
+  } else if (!s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0) {
+    // F5 works independently of the developer console transport.
+    f5lua::poll_world(ctx, base);
+  }
+}
+
+// Publish one command for console_step.lua, never a persistent Lua coroutine.
 inline void dispatch_lua(const std::string& line) {
   State& s = S();
+  const uint64_t epoch = worldthread::LoadEpoch();
+  if (!lua_ready()) {
+    out("lua", "world changed before Lua command could be published", true);
+    return;
+  }
+  const uint64_t outstanding = s.step_inflight.load();
+  if (outstanding != 0 && s.lua_done.load() != outstanding) {
+    out("lua", "previous world-thread Lua command has not acknowledged; not overwriting it", true);
+    return;
+  }
   // The game's Lua numbers are 4-byte floats (exact integers only up to 2^24),
   // so keep the sequence small; the time-based start avoids matching a stale
   // console_run.lua left by an earlier session.
@@ -1508,14 +1595,29 @@ inline void dispatch_lua(const std::string& line) {
   {
     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
     f << "return " << s.lua_seq << ", [==[" << line << "]==]\n";
+    f.close();
+    if (!f) {
+      out("lua", "could not write Lua command", true);
+      return;
+    }
   }
   fs::rename(tmp, run, ec);
   if (ec) {  // e.g. a different volume: fall back to a direct write
     std::ofstream f(run, std::ios::binary | std::ios::trunc);
     f << "return " << s.lua_seq << ", [==[" << line << "]==]\n";
+    f.close();
+    if (!f) {
+      out("lua", "could not publish Lua command", true);
+      return;
+    }
   }
+  // Do not clear the previous acknowledgement until publication succeeds.
+  s.lua_done.store(0);
   s.lua_wait = true;
   s.lua_deadline = Clock::now() + std::chrono::seconds(30);
+  s.step_epoch.store(epoch);
+  s.step_inflight.store(s.lua_seq);
+  s.step_wanted.store(s.lua_seq);
 }
 
 inline void run_lua_line(const std::string& line, PPCContext& ctx, uint8_t* base) {
@@ -1524,11 +1626,11 @@ inline void run_lua_line(const std::string& line, PPCContext& ctx, uint8_t* base
     out("lua", "line contains ]==] and was refused", true);
     return;
   }
-  if (s.pump_ready.load()) {
+  if (lua_ready()) {
     dispatch_lua(line);
     return;
   }
-  // Pump not running yet: start it and hold this line until it reports ready.
+  // Initialize/retire old scripts before publishing a command.
   s.lua_pending = line;
   if (!s.pump_requested) start_pump(ctx, base);
 }
@@ -1710,13 +1812,15 @@ inline void poll(PPCContext& ctx, uint8_t* base) {
 
   // Pending waits hold the queue; otherwise run one command per frame.
   if (!s.lua_pending.empty()) {
-    // Waiting for console_pump.lua to register (it needs a loaded game).
-    if (s.pump_ready.load()) {
+    // Waiting for the one-shot initializer to report ready.
+    if (lua_ready()) {
       const std::string l = s.lua_pending;
       s.lua_pending.clear();
+      s.pump_requested = false;
       dispatch_lua(l);
     } else if (Clock::now() - s.pump_req_time > std::chrono::seconds(20)) {
-      out("lua", "the Lua command pump did not start (load a save first); dropped: " + s.lua_pending, true);
+      out("lua", "world-thread Lua is not ready (load a save first); dropped: " + s.lua_pending, true);
+      s.pump_install_wanted.store(false);
       s.lua_pending.clear();
       s.pump_requested = false;  // retry on the next Lua command
       idle_if_empty();
@@ -1727,7 +1831,12 @@ inline void poll(PPCContext& ctx, uint8_t* base) {
       idle_if_empty();
     } else if (Clock::now() >= s.lua_deadline) {
       s.lua_wait = false;
-      out("lua", "no reply from the Lua command pump within 30 s", true);
+      uint64_t expected = s.lua_seq;
+      // If still queued, cancel it. If already claimed, retain the in-flight
+      // sequence until its acknowledgement instead of overwriting the file.
+      if (s.step_wanted.compare_exchange_strong(expected, 0))
+        s.step_inflight.store(0);
+      out("lua", "no reply from the world-thread Lua command within 30 s", true);
       idle_if_empty();
     }
   } else if (s.wait_frames > 0) {
@@ -1778,6 +1887,16 @@ inline void poll(PPCContext& ctx, uint8_t* base) {
 
 }  // namespace fable2::console
 
+// Strong override of the named world-state update. The generated guest
+// implementation still runs once with its original register context.
+extern "C" void GameWorldState_Update_821D43D8(PPCContext& ctx, uint8_t* base) {
+  if (!fable2::worldthread::InService()) {
+    const fable2::worldthread::ServiceScope service;
+    fable2::console::service_world_thread(ctx, base);
+  }
+  __imp__GameWorldState_Update_821D43D8(ctx, base);
+}
+
 // The game Lua's native cprint/print (0x82A19CD8, registered by the script API
 // setup at 0x82A19FC4). In release builds its text goes nowhere, so the console's
 // Lua replies (console_cmds.lua prefixes them "[console] ") were invisible.
@@ -1792,7 +1911,9 @@ extern "C" void sub_82A19CD8(PPCContext& ctx, uint8_t* base) {
     const char* e = std::getenv("FABLE2_CPRINT_HOOK");
     return !(e && *e == '0');
   }();
-  if (hook_on && (s.active.load(std::memory_order_relaxed) || fable2::console::enabled())) {
+  if (hook_on && (s.active.load(std::memory_order_relaxed) || fable2::console::enabled() ||
+                  s.step_inflight.load() != 0 || s.pump_started_epoch.load() != 0 ||
+                  fable2::worldthread::InService())) {
     if (L && ta::rdable2(base, L, 0x10)) {
       const uint32_t top = ta::load_be(base, L + 8), bot = ta::load_be(base, L + 0xC);
       if (bot && top > bot && top - bot <= 8 * 16 && ta::rdable2(base, bot, top - bot)) {
@@ -1806,13 +1927,28 @@ extern "C" void sub_82A19CD8(PPCContext& ctx, uint8_t* base) {
             static const std::string kTag = "[console] ";
             if (text.rfind(kTag, 0) == 0) {
               const std::string body = text.substr(kTag.size());
-              if (body == "__f2 ready") {
-                s.pump_ready.store(true);
+              if (body == "__f2 world init failed") {
+                s.pump_started_epoch.store(0);
+                s.pump_install_wanted.store(false);
                 ctx.r3.u64 = 0;
                 return;
               }
-              if (body.rfind("__f2 done ", 0) == 0) {
-                s.lua_done.store(std::strtoull(body.c_str() + 10, nullptr, 10));
+              if (body == "__f2 world ready") {
+                const uint64_t epoch = s.pump_started_epoch.exchange(0);
+                if (epoch == fable2::worldthread::LoadEpoch() + 1)
+                  s.pump_ready_epoch.store(epoch);
+                ctx.r3.u64 = 0;
+                return;
+              }
+              static const std::string kDone = "__f2 world done ";
+              if (body.rfind(kDone, 0) == 0) {
+                const uint64_t seq = std::strtoull(body.c_str() + kDone.size(), nullptr, 10);
+                if (seq != 0 && seq == s.step_inflight.load()) s.lua_done.store(seq);
+                ctx.r3.u64 = 0;
+                return;
+              }
+              // Legacy pump replies must never authorize a one-shot command.
+              if (body == "__f2 ready" || body.rfind("__f2 done ", 0) == 0) {
                 ctx.r3.u64 = 0;
                 return;
               }

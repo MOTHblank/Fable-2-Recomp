@@ -8,8 +8,8 @@
 // How it works (all hooks are recompiled-function probes so they have ctx+base):
 //   A) poll_f5() is called per frame from the host input poll; it edge-detects
 //      F5 and latches a flag (g_f5_pending).
-//   B) poll_mainloop() is called per frame from the MainRenderLoop hook; when
-//      the flag is latched it calls run_external().
+//   B) poll_world() is serviced at GameWorldState_Update_821D43D8; when
+//      the flag is latched it calls run_external() on the world thread.
 //   C) run_external() builds a game (refcounted) string for the path in guest
 //      memory and calls the captured CScriptManager::RunScript method.
 //   D) The dispatcher probe (LuaBind_RunScript_82806168) captures the
@@ -17,9 +17,8 @@
 //      member fn, so the wrapper holds (this=instance, method=fn). We pin the
 //      (this, method) whose string argument ends in ".lua".
 //
-// The RunScript binding and the MainRenderLoop hook both run on the guest main
-// thread (the thread that drives the in-game Lua VM), so replaying the run is
-// thread-safe.
+// MainRenderLoop is not the world thread. Calling RunScript there races the
+// script engine. The world-thread scope below prevents that regression.
 
 #pragma once
 
@@ -32,7 +31,9 @@
 #include <mutex>
 #include <string>
 
+#include "world_thread.h"
 #include "rex/cvar.h"
+#include <rex/logging/macros.h>
 #include "rex/ppc/context.h"  // PPCContext
 
 // Guest-memory helpers (defined in src/diagnostics/fable2_text_append.h, which
@@ -96,7 +97,7 @@ inline std::atomic<uint32_t> g_expected_head{0};
 // line) always shows the last run number before a hard crash.
 inline std::atomic<uint32_t> g_run_count{0};
 
-// Latched by the per-frame F5 poll; consumed by poll_mainloop.
+// Latched by the render-side F5 poll; consumed at a world update.
 inline std::atomic<bool> g_f5_pending{false};
 inline bool g_f5_down_prev = false;
 
@@ -146,17 +147,21 @@ inline void poll_f5() {
 }
 
 // Run the external Lua file via the captured CScriptManager::RunScript.
-// Returns true if invoked. Must be called from the guest main thread.
+// Returns true if invoked. Refuse every caller outside the world service.
 inline bool run_external(PPCContext& ctx, uint8_t* base, const std::string* path_override = nullptr) {
+  const std::string path = path_override ? *path_override : REXCVAR_GET(f5_lua_path);
+  if (path.empty()) return false;
+  if (!worldthread::InService()) {
+    if (worldthread::FirstRefusal(path))
+      REXSYS_WARN("[f5] refusing RunScript outside world service: {}", path);
+    return false;
+  }
   const uint32_t this_ptr = g_this.load();
   const uint32_t method = g_method.load();
   if (this_ptr == 0 || method == 0) {
     logline("[f5] requested but RunScript callable not captured yet\n");
     return false;
   }
-  const std::string path = path_override ? *path_override : REXCVAR_GET(f5_lua_path);
-  if (path.empty()) return false;
-
   // Safety: the captured method must resolve to a real recompiled guest
   // function, otherwise REX_CALL_INDIRECT_FUNC will jump to a bad pointer.
   if (method < 0x82000000 || method > 0x82FFFFFF ||
@@ -248,16 +253,15 @@ inline bool run_external(PPCContext& ctx, uint8_t* base, const std::string* path
   return true;
 }
 
-// Per-frame entry point. Called from the MainRenderLoop_82B9CD68 hook (in
-// fps_meter.h). Runs the external file when F5 is latched. This makes F5
-// responsive (fires on the very next frame).
-inline void poll_mainloop(PPCContext& ctx, uint8_t* base) {
+// Called only by the world service. Restore the guest registers before the
+// original world update sees them.
+inline void poll_world(PPCContext& ctx, uint8_t* base) {
   if (!g_f5_pending.exchange(false)) return;
   // run_external calls guest functions (ConstructRefCounted, the RunScript
   // method, DestructRefCounted) which clobber the PPC registers. Save the whole
-  // context and restore it so the real MainRenderLoop sees the state it had
+  // context and restore it so the original world update sees the state it had
   // when the hook fired (only F5 detection should be side-effectful).
-  logline("[f5] poll_mainloop: r1=0x%08X r2=0x%08X r3=0x%08X (about to run_external)\n",
+  logline("[f5] poll_world: r1=0x%08X r2=0x%08X r3=0x%08X (about to run_external)\n",
           (uint32_t)ctx.r1.u64, (uint32_t)ctx.r2.u64, (uint32_t)ctx.r3.u64);
   const PPCContext saved = ctx;
   try {

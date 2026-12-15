@@ -20,3 +20,7 @@ catalogue/content guards in compatible and both single-edition configurations.
 Test executables go under `out/tests`; no game files or audio/GPU device are
 needed. Original XEX paths can optionally be passed to the native verifier,
 and a dump path to the launcher tests, for local checks. Never commit these inputs.
+
+World-thread Lua contract tests check the named world hook, the runtime scope,
+render-side request publication, and one-shot console scripts. In-game tests
+must cover F5, repeated commands, old-save migration, alt-tab and load cycles.
