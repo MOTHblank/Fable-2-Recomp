@@ -152,6 +152,23 @@ This does not prove the original guest call's return value, stack argument
 lifetime or lock ordering; verify generated code and zone transitions
 on the supported GOTY payloads before enabling by default.
 
+## Batch 8: shadow receiver stability (upstream #269)
+
+Port the near/far directional shadow receiver correction from
+`4e2d87eb6`. Recover the camera-forward axis from the other two axes and
+correct only two UV coefficients in the staged upload. Reject nonfinite,
+degenerate and unsupported projections; validate guest range access and
+reject overlap with the cascade source. Use the existing runtime Memory
+reference instead of upstream's GuestBase helper, which this fork lacks.
+Two mid-asm hooks and the upload symbol follow upstream addresses.
+
+Both `[patches] shadow_near_receiver_uv` and
+`shadow_far_receiver_uv` default false. Native standalone math tests
+passed with ASan/UBSan; generated guest code and in-game results are
+unverified. Test both supported GOTY code profiles, near/far cascades,
+camera movement, cutscenes and co-op on both backends. Distant filtering
+artifacts are outside this patch. No SDK pin change.
+
 ## Remaining candidates
 
 | Game PR / SDK commit | Prerequisite or reason to stage separately |
@@ -161,7 +178,7 @@ on the supported GOTY payloads before enabling by default.
 | #151 / a56e5ae015 | Physical invalidation ported; persistent uploads are opt-in pending runtime coherency validation |
 | #158 / e0c7207933 | D3D12 frame-start synchronization ported, opt-in; native validation outstanding |
 | #188 | Scoped deferred morph release ported, opt-in; guest ABI and rendering validation outstanding |
-| #269 | Shadow receiver stability; verify both supported XEX profiles and existing hooks |
+| #269 | Near/far receiver UV correction ported, opt-in; guest codegen and visual validation outstanding |
 | #287 / 62d4f25796 | Vulkan shader and blank-frame fixes ported in batch 2; Linux compiler workarounds deferred |
 
 ## Local verification

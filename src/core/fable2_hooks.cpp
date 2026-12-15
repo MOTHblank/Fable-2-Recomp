@@ -14,6 +14,8 @@
 #include <rex/ppc/context.h>  // PPCRegister (union with u64/s64/u32/... views)
 #include <rex/logging/macros.h>
 
+#include <bit>
+#include <cstring>
 #include <string>
 #include <algorithm>
 #include <cmath>
@@ -25,6 +27,7 @@ REXCVAR_DECLARE(bool, mouse_look);
 #include <fmt/format.h>
 
 #include "fable2_config.h"
+#include "shadow_receiver.h"
 #include "mouse_look.h"  // guest camera memory read helpers for diagnostics
 
 // ---------------------------------------------------------------------------
@@ -476,4 +479,57 @@ void fable2_hook_realtime_texture_morphing(PPCRegister& r9) {
     REXSYS_INFO("[texture-morph] building hero/dog textures in realtime (GPU) mode");
   }
   r9.u64 = 1;
+}
+
+// Correct only the stack-staged receiver matrix, never the cascade itself.
+namespace {
+bool ShadowMatrixAccessible(rex::memory::Memory& mem, uint32_t address, bool write) {
+  constexpr uint32_t bytes = 64;
+  if (address < 0x10000u || (address & 3) || address > UINT32_MAX - (bytes - 1))
+    return false;
+  auto* heap = mem.LookupHeap(address);
+  if (!heap || mem.LookupHeap(address + bytes - 1) != heap) return false;
+  const auto access = heap->QueryRangeAccess(address, address + bytes - 1);
+  return access == rex::memory::PageAccess::kReadWrite ||
+         (!write && access == rex::memory::PageAccess::kReadOnly);
+}
+
+fable_receiver::Matrix ReadShadowMatrix(rex::memory::Memory& mem, uint32_t address) {
+  fable_receiver::Matrix matrix{};
+  for (auto& row : matrix)
+    for (float& value : row) {
+      uint32_t bits;
+      std::memcpy(&bits, mem.TranslateVirtual<const uint8_t*>(address), sizeof(bits));
+      value = std::bit_cast<float>(__builtin_bswap32(bits));
+      address += sizeof(bits);
+    }
+  return matrix;
+}
+
+void CorrectShadowReceiver(uint32_t cascade, uint32_t upload) {
+  auto* mem = fable2::mouselook::memory_ref().load(std::memory_order_acquire);
+  if (!mem || cascade < 0x10000u || cascade > UINT32_MAX - 575u) return;
+  const uint32_t light = cascade + 512;
+  if (!ShadowMatrixAccessible(*mem, light, false) ||
+      !ShadowMatrixAccessible(*mem, upload, true)) return;
+  if (uint64_t(light) < uint64_t(upload) + 64 &&
+      uint64_t(upload) < uint64_t(light) + 64) return;
+  auto receiver = ReadShadowMatrix(*mem, upload);
+  if (!fable_receiver::correct_uv(receiver, ReadShadowMatrix(*mem, light))) return;
+  for (uint32_t row = 0; row < 2; ++row) {
+    const uint32_t bits = __builtin_bswap32(std::bit_cast<uint32_t>(receiver[row][3]));
+    std::memcpy(mem->TranslateVirtual<uint8_t*>(upload + row * 16 + 12),
+                &bits, sizeof(bits));
+  }
+}
+}  // namespace
+
+void fable2_hook_shadow_near_receiver_uv(PPCRegister& cascade, PPCRegister& upload) {
+  if (fable2::config::Get().shadow_near_receiver_uv)
+    CorrectShadowReceiver(cascade.u32, upload.u32);
+}
+
+void fable2_hook_shadow_far_receiver_uv(PPCRegister& cascade, PPCRegister& upload) {
+  if (fable2::config::Get().shadow_far_receiver_uv)
+    CorrectShadowReceiver(cascade.u32, upload.u32);
 }

@@ -132,6 +132,8 @@ struct Values {
   // at random, which shows as flickering patches on the dog. Seeds the SDK
   // cvars depth_bias_shader(_units) in Fable2App. false = no bias.
   bool dog_fur_depth_bias = true;
+  bool shadow_near_receiver_uv = false;
+  bool shadow_far_receiver_uv = false;
   // Opt-in CPU draw-extent estimation for the default D3D12 plugin.
   bool faster_render_targets = false;
   // Experimental CPU memexport paths for known Fable II shaders.
