@@ -199,6 +199,12 @@ hero_dog_texture_readback = false
 # Default: true
 dog_fur_depth_bias = true
 
+# Experimental near/far sun shadow receiver UV stabilization.
+# Correct camera-forward terms before the staged shader constant upload.
+# Default: false until validated against the supported GOTY payloads.
+shadow_near_receiver_uv = false
+shadow_far_receiver_uv = false
+
 # Faster Render Targets (experimental, default Windows D3D12 plugin):
 # estimate the height of unclipped draws using the SDK's CPU vertex shader
 # interpreter to avoid excess EDRAM ownership transfers. Restart to apply.

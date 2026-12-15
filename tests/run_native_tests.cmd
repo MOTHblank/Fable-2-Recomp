@@ -30,4 +30,6 @@ clang++ -std=c++23 "%~dp0native\test_performance_core_mask.cpp" -o "%OUT%\perfor
 "%OUT%\performance-core-mask.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_morph_release_scope.cpp" -o "%OUT%\morph-release-scope.exe" || exit /b 1
 "%OUT%\morph-release-scope.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_shadow_receiver.cpp" -o "%OUT%\shadow-receiver.exe" || exit /b 1
+"%OUT%\shadow-receiver.exe" || exit /b 1
 exit /b 0

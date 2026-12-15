@@ -233,6 +233,12 @@ hero_dog_texture_readback = false
 # Default: true
 dog_fur_depth_bias = true
 
+# Experimental near/far sun shadow receiver UV stabilization.
+# Correct camera-forward terms before the staged shader constant upload.
+# Default: false until validated against the supported GOTY payloads.
+shadow_near_receiver_uv = false
+shadow_far_receiver_uv = false
+
 # Faster Render Targets (experimental, default Windows D3D12 plugin):
 # estimate the height of unclipped draws using the SDK's CPU vertex shader
 # interpreter to avoid excess EDRAM ownership transfers. Restart to apply.
@@ -458,6 +464,12 @@ bool Load(const std::filesystem::path& path) {
     values.dog_fur_depth_bias =
         Read<bool>(patches_table, "patches", "dog_fur_depth_bias", "boolean",
                    values.dog_fur_depth_bias);
+    values.shadow_near_receiver_uv =
+        Read<bool>(patches_table, "patches", "shadow_near_receiver_uv", "boolean",
+                   values.shadow_near_receiver_uv);
+    values.shadow_far_receiver_uv =
+        Read<bool>(patches_table, "patches", "shadow_far_receiver_uv", "boolean",
+                   values.shadow_far_receiver_uv);
     values.faster_render_targets =
         Read<bool>(patches_table, "patches", "faster_render_targets", "boolean",
                    values.faster_render_targets);

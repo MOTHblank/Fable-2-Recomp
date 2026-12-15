@@ -36,3 +36,7 @@ Windows CPU-set enumeration or process-affinity APIs.
 The morph-release scope test checks context and thread isolation, disabled and
 nested scopes, 64-bit argument preservation, and one-shot pending consumption.
 It does not exercise guest call semantics or rendering.
+
+The shadow receiver math test covers UV-only correction, idempotence, reversed
+forward direction, and rejection of nonfinite, degenerate or incompatible
+projections without changing the input matrix.
