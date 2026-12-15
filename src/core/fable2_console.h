@@ -143,6 +143,8 @@ struct State {
   std::atomic<uint64_t> step_wanted{0};
   std::atomic<uint64_t> step_inflight{0};
   std::atomic<uint64_t> step_epoch{0};
+  std::atomic<uint64_t> photo_step_seq{0};
+  std::atomic<uint64_t> photo_step_success{0};
   bool pump_requested = false;
   Clock::time_point pump_req_time{};
   std::string lua_pending;      // a Lua line held until the pump is ready
@@ -623,6 +625,14 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
           mode=="hud"?pm::Freeze().SetHud(req.generation,epoch,now,W[2]=="on"):
           pm::Freeze().SetWorldIcons(req.generation,epoch,now,W[2]=="on");
       out("photo",ok?"setting updated":"no compatible photo session",!ok);
+    } else if (mode=="expression" && W.size()==4) {
+      int64_t index=0,hold=0;
+      const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
+      const auto req=pm::Freeze().Get(epoch,now);
+      const bool valid=parse_i(W[2],index)&&parse_i(W[3],hold)&&index>=0&&index<static_cast<int64_t>(pm::kExpressions.size())&&hold>=200&&hold<=6000;
+      if (!valid || !pm::Freeze().QueueExpression(req.generation,epoch,now,static_cast<unsigned>(index),static_cast<int>(hold)))
+        out("photo","expression refused: use index 0..11, hold 200..6000 ms in an idle interactive session",true);
+      else out("photo","expression queued (learned expressions only)");
     } else if (mode=="shot" && (W.size()==2 || W.size()==3 || W.size()==5)) {
       const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
       const auto req=pm::Freeze().Get(epoch,now);
@@ -714,7 +724,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth [tint]> | photo shot [delay count interval_ms]/cancel | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth [tint]> | photo expression <index hold_ms> | photo shot [delay count interval_ms]/cancel | photo reset | photo off | photo status", true);
     }
     return true;
   }
@@ -1669,7 +1679,16 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
   if (lua_ready()) {
     const uint64_t seq = s.step_wanted.exchange(0);
     if (seq != 0) {
-      if (s.step_epoch.load() != worldthread::LoadEpoch()) {
+      bool photo_valid=true;
+      if (s.photo_step_seq.load()==seq) {
+        auto* mem=mouselook::memory_ref().load(std::memory_order_acquire);
+        uint32_t subsystem=0;
+        photo_valid=fable2::photomode::Freeze().CanRunExpression(seq,loaded,Clock::now(),ctx.r3.u32) &&
+            mem && fable2::photomode::freeze_detail::CameraSubsystem(*mem,ctx.r3.u32,subsystem);
+      }
+      if (!photo_valid) {
+        s.lua_done.store(seq); // Cancelled, expired, or wrong world; do not execute.
+      } else if (s.step_epoch.load() != worldthread::LoadEpoch()) {
         out("lua", "queued Lua command cancelled because the game loaded another world", true);
         s.lua_done.store(seq);
       } else {
@@ -1689,17 +1708,17 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
 }
 
 // Publish one command for console_step.lua, never a persistent Lua coroutine.
-inline void dispatch_lua(const std::string& line) {
+inline bool dispatch_lua(const std::string& line,uint64_t photo_generation=0) {
   State& s = S();
   const uint64_t epoch = worldthread::LoadEpoch();
   if (!lua_ready()) {
     out("lua", "world changed before Lua command could be published", true);
-    return;
+    return false;
   }
   const uint64_t outstanding = s.step_inflight.load();
   if (outstanding != 0 && s.lua_done.load() != outstanding) {
     out("lua", "previous world-thread Lua command has not acknowledged; not overwriting it", true);
-    return;
+    return false;
   }
   // The game's Lua numbers are 4-byte floats (exact integers only up to 2^24),
   // so keep the sequence small; the time-based start avoids matching a stale
@@ -1716,7 +1735,7 @@ inline void dispatch_lua(const std::string& line) {
     f.close();
     if (!f) {
       out("lua", "could not write Lua command", true);
-      return;
+      return false;
     }
   }
   fs::rename(tmp, run, ec);
@@ -1726,16 +1745,41 @@ inline void dispatch_lua(const std::string& line) {
     f.close();
     if (!f) {
       out("lua", "could not publish Lua command", true);
-      return;
+      return false;
     }
   }
+  // Bind the generation before publishing the sequence to the world thread.
+  if (photo_generation && !fable2::photomode::Freeze().BindExpression(photo_generation,epoch,Clock::now(),s.lua_seq)) return false;
+  s.photo_step_success.store(0);
+  s.photo_step_seq.store(photo_generation?s.lua_seq:0);
   // Do not clear the previous acknowledgement until publication succeeds.
   s.lua_done.store(0);
-  s.lua_wait = true;
+  s.lua_wait = !photo_generation;
   s.lua_deadline = Clock::now() + std::chrono::seconds(30);
   s.step_epoch.store(epoch);
   s.step_inflight.store(s.lua_seq);
   s.step_wanted.store(s.lua_seq);
+  return true;
+}
+
+
+// Render thread is the sole publisher of console_run.lua. Photo requests
+// reuse that lane without enabling the file-console transport.
+inline void poll_photo_expression() {
+  namespace pm=fable2::photomode;
+  auto& s=S();
+  const auto now=Clock::now(); const auto epoch=worldthread::LoadEpoch();
+  const auto req=pm::Freeze().Get(epoch,now);
+  if (!req.active || req.expression.phase!=pm::ExpressionPhase::Queued) return;
+  if (s.root.empty() || s.paused || !lua_ready() || s.lua_wait || !s.lua_pending.empty() ||
+      s.pump_install_wanted.load() || s.pump_started_epoch.load()!=0 ||
+      !pm::photo_focused.load()) {
+    pm::Freeze().RejectExpression(req.generation);
+    out("photo","expression unavailable: world Lua not ready or console busy",true);
+    return;
+  }
+  if (!dispatch_lua(std::string("photoexpression ")+pm::kExpressions[req.expression.index].record,req.generation))
+    pm::Freeze().RejectExpression(req.generation);
 }
 
 inline void run_lua_line(const std::string& line, PPCContext& ctx, uint8_t* base) {
@@ -1872,6 +1916,7 @@ inline void poll(PPCContext& ctx, uint8_t* base) {
   // depend on the console being on.
   fable2::fitwindow::ui::TickVideo();
   poll_photo_key();
+  poll_photo_expression();
   fable2::photomode::SyncPhotoInput();
   State& s = S();
   const bool file_mode = enabled();
@@ -2051,9 +2096,16 @@ extern "C" void GameWorldState_Update_821D43D8(PPCContext& ctx, uint8_t* base) {
     // Never suppress a world update while a Lua dispatch is unacknowledged.
     auto& s = fable2::console::S();
     const uint64_t outstanding = s.step_inflight.load();
+    const auto epoch=fable2::worldthread::LoadEpoch();
+    const auto now=fable2::photomode::FreezeSession::Clock::now();
+    fable2::photomode::Freeze().TickExpression(epoch,now,s.lua_done.load(),s.photo_step_success.load());
+    const auto photo=fable2::photomode::Freeze().Get(epoch,now);
+    const bool photo_owned=photo.active && photo.expression.phase==fable2::photomode::ExpressionPhase::Awaiting &&
+        outstanding && outstanding==photo.expression.sequence && outstanding==s.photo_step_seq.load() &&
+        !s.pump_install_wanted.load() && s.pump_started_epoch.load()==0;
     const bool lua_idle = (outstanding == 0 || s.lua_done.load() == outstanding) &&
         !s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0;
-    if (lua_idle) {
+    if (lua_idle || photo_owned) {
       if (fable2::photomode::TryFreezeWorld(ctx, base)) return;
     } else {
       // Do not leave interactive input isolated while normal simulation runs
@@ -2107,6 +2159,12 @@ extern "C" void sub_82A19CD8(PPCContext& ctx, uint8_t* base) {
                   s.pump_ready_epoch.store(epoch);
                 ctx.r3.u64 = 0;
                 return;
+              }
+              static const std::string kPhoto = "__f2 photo expression ok ";
+              if (body.rfind(kPhoto,0)==0) {
+                const auto seq=std::strtoull(body.c_str()+kPhoto.size(),nullptr,10);
+                if (seq && seq==s.photo_step_seq.load() && seq==s.step_inflight.load()) s.photo_step_success.store(seq);
+                ctx.r3.u64=0; return;
               }
               static const std::string kDone = "__f2 world done ";
               if (body.rfind(kDone, 0) == 0) {

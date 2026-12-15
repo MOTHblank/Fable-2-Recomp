@@ -1004,6 +1004,31 @@ add("dye", "dye <clothing record> <dye record>  e.g. dye ObjectClothingCoatPoshM
   try("dye", dbgf("SetHeroWornItemDye"), W[2], true, W[3])
 end)
 
+-- Photo preview deliberately never grants or revokes learned expressions.
+-- Success is separate from console_step's generic acknowledgement.
+add("photoexpression", "photoexpression <record>  perform an already available expression", function(W)
+  local allowed = {
+    ExpressionFlexLoop=true, ExpressionVictoryArmPump=true, ExpressionDance=true,
+    ExpressionLaugh=true, ExpressionSockPuppet=true, ExpressionThumbsUp=true,
+    ExpressionThumbsDown=true, ExpressionWhistle=true, ExpressionGrowl=true,
+    ExpressionScaryLaugh=true, ExpressionChicken=true, ExpressionPlayDead=true
+  }
+  local name = W[2]
+  if not name or not allowed[name] then return out("photo: unknown expression") end
+  local hero = get_hero()
+  if not hero then return out("photo: no hero") end
+  local ok, result = pcall(function()
+    if not ExpressionPerformer.IsExpressionAvailable(hero, name) then return false end
+    local rec = GDB.GetRecord(name)
+    if rec == nil then return false end
+    return ExpressionPerformer.PerformExpression(hero, rec) ~= false
+  end)
+  if not ok or not result then return out("photo: expression unavailable or rejected") end
+  local seq = rawget(_G, "__f2_last")
+  if type(seq) == "number" then pcall(cprint, "[console] __f2 photo expression ok " .. seq) end
+  out("photo: expression dispatched " .. name)
+end)
+
 add("expressions", "expressions all|extend|succeed [on|off]  unlock expressions / force extended ones to succeed", function(W)
   local m = (W[2] or ""):lower()
   if m == "all" then try("all expressions", dbgf("SetAllExpressionsAvailable"), onoff(W[3], true))

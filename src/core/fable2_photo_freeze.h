@@ -271,8 +271,11 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
   if (!request.interactive) SyncPhotoInput();
   if (request.interactive) {
     TickPhotoInput(request.generation, epoch);
-    if (Freeze().Get(epoch, FreezeSession::Clock::now()).generation != request.generation)
-      return false;
+    const auto current=Freeze().Get(epoch, FreezeSession::Clock::now());
+    if (current.generation != request.generation) return false;
+    // Allow up to one second for the owned Lua dispatch to acknowledge,
+    // then the requested hold only after success. Input stays isolated.
+    if (current.expression.Thaw() || current.expression.phase==ExpressionPhase::Awaiting) return false;
   }
   scratch.r3.u64 = cameras;
   const freeze_detail::CameraPass pass(request.generation);

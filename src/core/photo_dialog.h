@@ -69,7 +69,8 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
     if (!req.menu.open) {
       auto* draw = ImGui::GetForegroundDrawList();
       char hint[160];
-      if (req.shots.Remaining()) {
+      if (req.expression.Busy()) std::snprintf(hint,sizeof hint,"EXPRESSION PREVIEW | %s",req.expression.Thaw()?"world running":"waiting for Lua");
+      else if (req.shots.Remaining()) {
         const float countdown=std::max(0.0f,std::chrono::duration<float>(req.shots.Due()-now).count());
         std::snprintf(hint,sizeof hint,"CAPTURE %.1fs  |  %d remaining  |  F10 / Back: settings",countdown,req.shots.Remaining());
       } else std::snprintf(hint,sizeof hint,"PHOTO MODE %.0fs | F12 / X: capture | F10 / Back: settings | Esc / Start: exit",seconds);
@@ -108,7 +109,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       ImGui::Separator();
       for (unsigned i=0;i<kRowCount;++i) {
         const Row row=static_cast<Row>(i);
-        const bool action=i>=static_cast<unsigned>(Row::Capture);
+        const bool action=i>=static_cast<unsigned>(Row::PlayExpression);
         ImGui::PushID(static_cast<int>(i));
         char value[64]{};
         const auto& l=req.lens;
@@ -129,6 +130,8 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           case Row::Gamma: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.gamma); break;
           case Row::Tint: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.tint); break;
           case Row::Warmth: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.warmth); break;
+          case Row::Expression: std::snprintf(value,sizeof value,"%s",kExpressions[req.menu.expression].label); break;
+          case Row::ExpressionHold: std::snprintf(value,sizeof value,"%.1fs",req.menu.expression_hold_ms/1000.0f); break;
           case Row::Guide: { constexpr const char* names[]={"Off","Thirds","Center","Frame"}; std::snprintf(value,sizeof value,"%s",names[static_cast<unsigned>(req.menu.guide)]); break; }
           case Row::Delay: std::snprintf(value,sizeof value,"%ds",req.menu.shot.delay_seconds); break;
           case Row::Burst: std::snprintf(value,sizeof value,"%d",req.menu.shot.count); break;
@@ -143,6 +146,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
         if (ImGui::Selectable("##row",selected,0,ImVec2(label_width,px+4))) {
           if (action) {
             const bool ok=Freeze().MenuEdit(req.generation,epoch,now,row,1);
+            if (row==Row::PlayExpression && !ok) status_="Expression refused: another preview/capture is pending or insufficient time";
             if (row==Row::Capture && !ok) status_="Capture already pending or insufficient session time";
             if (row==Row::CancelShot && ok) status_="Capture cancelled";
           }
@@ -164,6 +168,8 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
         ImGui::PopID();
       }
       ImGui::Separator();
+      if (req.expression.Busy()) ImGui::TextWrapped("Expression preview: %s",req.expression.Thaw()?"world temporarily running":"waiting for world Lua");
+      ImGui::TextWrapped("Expressions must already be learned; the world advances briefly while posing.");
       ImGui::TextWrapped("F12 / X: capture. Guides and host UI are not included in PNGs.");
       const auto folder=Utf8Path(folder_);
       ImGui::TextWrapped("Photos: %s",folder.c_str());

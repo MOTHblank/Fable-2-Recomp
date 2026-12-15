@@ -23,6 +23,7 @@ class FreezeSession {
     Lens lens{};
     Menu menu{};
     ShotPlan shots{};
+    ExpressionPlan expression{};
   };
 
   bool Start(uint64_t epoch, Clock::time_point now, int seconds, bool interactive = false) {
@@ -62,11 +63,40 @@ class FreezeSession {
     request_.menu.grade=grade;
     return true;
   }
+  bool QueueExpression(uint64_t token,uint64_t epoch,Clock::time_point now,unsigned index,int hold) {
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return false;
+    Expire(epoch,now);
+    if (!request_.active || !request_.interactive || request_.shots.Remaining()) return false;
+    return request_.expression.Queue(index,hold,now,request_.deadline);
+  }
+  bool BindExpression(uint64_t token,uint64_t epoch,Clock::time_point now,uint64_t seq) {
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return false;
+    Expire(epoch,now);
+    return request_.active && request_.expression.Bind(seq,now,request_.deadline);
+  }
+  void RejectExpression(uint64_t token) {
+    std::lock_guard lock(mu_);
+    if (token && request_.generation==token &&
+        request_.expression.phase==ExpressionPhase::Queued) request_.expression={};
+  }
+  bool CanRunExpression(uint64_t seq,uint64_t epoch,Clock::time_point now,uint32_t world) {
+    std::lock_guard lock(mu_);
+    Expire(epoch,now);
+    return request_.active && request_.interactive && world && request_.world==world && request_.expression.CanRun(seq,now);
+  }
+  void TickExpression(uint64_t epoch,Clock::time_point now,uint64_t done,uint64_t success) {
+    std::lock_guard lock(mu_);
+    Expire(epoch,now);
+    request_.expression.Tick(now,done,success);
+    if (request_.expression.phase==ExpressionPhase::TimedOut) request_={};
+  }
   bool StartShot(uint64_t token,uint64_t epoch,Clock::time_point now,ShotSettings settings) {
     std::lock_guard lock(mu_);
     if (!token || request_.generation!=token) return false;
     Expire(epoch,now);
-    if (!request_.active || !request_.interactive) return false;
+    if (!request_.active || !request_.interactive || request_.expression.Busy()) return false;
     if (!request_.shots.Start(now,request_.deadline,settings)) return false;
     SetMenuOpen(request_.menu,false);
     return true;
@@ -82,7 +112,7 @@ class FreezeSession {
     std::lock_guard lock(mu_);
     if (!token || request_.generation!=token) return 0;
     Expire(epoch,now);
-    if (!request_.active || !request_.interactive) return 0;
+    if (!request_.active || !request_.interactive || request_.expression.Busy()) return 0;
     return request_.shots.Take(now,request_.deadline);
   }
   bool FinishShot(uint64_t token,uint64_t serial,uint64_t epoch,Clock::time_point now,bool ok) {
@@ -188,7 +218,11 @@ class FreezeSession {
   bool ApplyMenuAction(MenuResult action,Clock::time_point now) {
     if (action==MenuResult::Exit) { request_={}; return true; }
     if (action==MenuResult::CancelShot) { request_.shots.Cancel(); return true; }
+    if (action==MenuResult::Expression) {
+      return !request_.shots.Remaining() && request_.expression.Queue(request_.menu.expression,request_.menu.expression_hold_ms,now,request_.deadline);
+    }
     if (action==MenuResult::Capture) {
+      if (request_.expression.Busy()) return false;
       if (!request_.shots.Start(now,request_.deadline,request_.menu.shot)) return false;
       SetMenuOpen(request_.menu,false);
     }
