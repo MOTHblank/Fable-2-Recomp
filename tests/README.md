@@ -172,3 +172,11 @@ layout come from upstream #169; real XEX/game testing is necessary. No
 changes to save progression are intended, but game-side timing effects
 cannot be validated in a standalone test. Do not use in an important save
 until runtime restoration is verified.
+
+Photo integration audit: menu environment adjustments snap to tenths, including
+exact neutral 1.0; untouched neutral theme fields are skipped while owned fields
+still restore. Camera dispatch requires mapped guest entrypoints and validates
+world/memory identity after the first call. Optional cinema bars (1.85, 2.35,
+2.39) are independent of composition guides and drawn only as host UI, not
+baked into screenshots. The SDK-independent preview test checks these math
+contracts; actual guest and overlay behavior still requires Windows testing.

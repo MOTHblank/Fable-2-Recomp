@@ -59,6 +59,17 @@ class WorldThreadLuaTests(unittest.TestCase):
         self.assertLess(f5.index("before_dispatch(ctx,base)"), f5.index("run_external(ctx, base)"))
         self.assertEqual(console.count("f5lua::poll_world(ctx, base, &fable2::photomode::RestorePhotoEnvironment)"), 2)
 
+    def test_photo_camera_dispatch_guards_and_neutral_theme_fields(self):
+        photo = read("src/core/fable2_photo_freeze.h")
+        freeze = photo.split("inline bool TryFreezeWorld(", 1)[1]
+        for address in ("0x821F8760u", "0x821B9320u"):
+            self.assertLess(freeze.index("Mapped(base," + address + ")"), freeze.index("Call(scratch, base, " + address + ")"))
+        first = freeze.split("Call(scratch, base, 0x821F8760u)", 1)[1]
+        self.assertLess(first.index("LoadEpoch()"), first.index("Field(*mem, scratch.r3.u32"))
+        self.assertLess(first.index("memory_ref().load"), first.index("Field(*mem, scratch.r3.u32"))
+        self.assertLess(first.index("latest.generation"), first.index("Call(scratch, base, 0x821B9320u)"))
+        self.assertIn("if (!NeedsThemeField(word.owned,factor)) continue;", photo)
+
     def test_photo_time_codegen_hints(self):
         hints = read("fable2_switch_tables.toml")
         for address in ("8249A790", "822BD510", "8218EB30"):

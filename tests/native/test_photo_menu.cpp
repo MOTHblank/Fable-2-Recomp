@@ -19,7 +19,10 @@ int main() {
   assert(!Navigate(m,a,l,p).consume);
   EditRow(m,a,l,Row::Hud,1); assert(m.hide_hud);
   EditRow(m,a,l,Row::WorldIcons,1); assert(m.hide_world_icons);
+  EditRow(m,a,l,Row::Cinema,1); assert(m.cinema==CinemaBars::Ratio185);
+  EditRow(m,a,l,Row::Guide,1); assert(m.guide==Guide::Thirds && m.cinema==CinemaBars::Ratio185);
   EditRow(m,a,l,Row::Reset,1); assert(!m.hide_hud && !m.hide_world_icons && l.fov==0);
+  assert(m.cinema==CinemaBars::Off && m.guide==Guide::Off);
   FreezeSession s;
   auto now=FreezeSession::Clock::now();
   assert(s.Start(1,now,30,true));

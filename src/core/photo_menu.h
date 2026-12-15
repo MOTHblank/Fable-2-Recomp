@@ -6,16 +6,17 @@
 #include "photo_shot_plan.h"
 #include "photo_expression_plan.h"
 #include "photo_environment_math.h"
+#include "photo_preview_math.h"
 #include <array>
 namespace fable2::photomode {
-enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Tint, TimeOfDay, Bloom, BloomThreshold, SunBeams, Overlay, Fog, GroundMist, Rain, Snow, Stars, MoonGlare, SunDisc, Guide, Delay, Burst, Interval, Expression, ExpressionHold, PlayExpression, Capture, CancelShot, Reset, Fly, Exit, Count };
+enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Tint, TimeOfDay, Bloom, BloomThreshold, SunBeams, Overlay, Fog, GroundMist, Rain, Snow, Stars, MoonGlare, SunDisc, Guide, Cinema, Delay, Burst, Interval, Expression, ExpressionHold, PlayExpression, Capture, CancelShot, Reset, Fly, Exit, Count };
 inline constexpr unsigned kRowCount = static_cast<unsigned>(Row::Count);
 inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Field of view", "Depth of field", "Focus distance", "Focus range",
   "Focus falloff", "Blur strength", "Camera roll", "Game HUD", "World markers",
   "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Warmth", "Tint",
   "Time of day", "Bloom", "Bloom threshold", "Sun beams", "Overlay", "Fog", "Ground mist", "Rain", "Snow", "Stars", "Moon glare", "Sun disc",
-  "Composition guide", "Timer (seconds)", "Burst count", "Burst interval",
+  "Composition guide", "Cinema bars", "Timer (seconds)", "Burst count", "Burst interval",
   "Hero expression", "Expression hold", "Play expression",
   "Take photo", "Cancel capture", "Reset photo settings", "Resume camera movement", "Exit photo mode"
 };
@@ -24,6 +25,7 @@ struct Menu {
   Environment environment{};
   ShotSettings shot{};
   Guide guide=Guide::Off;
+  CinemaBars cinema=CinemaBars::Off;
   unsigned expression=0;
   int expression_hold_ms=1500;
   bool open = false;
@@ -39,7 +41,7 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
   const float d = direction > 0 ? 1.0f : -1.0f;
   if (row>=Row::Bloom && row<=Row::SunDisc) {
     const unsigned i=static_cast<unsigned>(row)-static_cast<unsigned>(Row::Bloom);
-    m.environment.factors[i]=std::clamp(m.environment.factors[i]+d*.1f,0.0f,3.0f);
+    m.environment.factors[i]=StepEnvironmentFactor(m.environment.factors[i],direction);
     return MenuResult::None;
   }
   switch (row) {
@@ -63,6 +65,7 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::Tint: m.grade.tint=std::clamp(m.grade.tint+d*0.1f,-1.0f,1.0f); break;
     case Row::TimeOfDay: m.environment.minutes=StepTime(m.environment.minutes,direction); break;
     case Row::Guide: m.guide=static_cast<Guide>((static_cast<unsigned>(m.guide)+(direction>0?1u:3u))%4u); break;
+    case Row::Cinema: m.cinema=StepCinemaBars(m.cinema,direction); break;
     case Row::Delay: m.shot.delay_seconds=std::clamp(m.shot.delay_seconds+(direction>0?1:-1),0,10); break;
     case Row::Burst: m.shot.count=std::clamp(m.shot.count+(direction>0?1:-1),1,5); break;
     case Row::Interval: m.shot.interval_ms=std::clamp(m.shot.interval_ms+(direction>0?250:-250),500,2000); break;
@@ -71,7 +74,7 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::PlayExpression: return MenuResult::Expression;
     case Row::Capture: return MenuResult::Capture;
     case Row::CancelShot: return MenuResult::CancelShot;
-    case Row::Reset: m.environment={}; m.shot={}; m.guide=Guide::Off; m.expression=0; m.expression_hold_ms=1500; m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; return MenuResult::CancelShot;
+    case Row::Reset: m.environment={}; m.shot={}; m.guide=Guide::Off; m.cinema=CinemaBars::Off; m.expression=0; m.expression_hold_ms=1500; m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; return MenuResult::CancelShot;
     case Row::Fly: m.open = false; m.wait_neutral = true; break;
     case Row::Exit: return MenuResult::Exit;
     default: break;
