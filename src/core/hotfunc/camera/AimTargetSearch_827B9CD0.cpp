@@ -6,6 +6,7 @@ extern "C" void __imp__AimTargetSearch_827B9CD0(PPCContext& ctx,uint8_t* base);
 extern "C" void AimTargetSearch_827B9CD0(PPCContext& ctx,uint8_t* base) {
   namespace ma=fable2::mouseaim;
   if (ma::suppressed_search_owner && ctx.r3.u32==ma::suppressed_search_owner && ma::Allowed()) {
+    ma::counters.suppressed_searches.fetch_add(1,std::memory_order_relaxed);
     ctx.r3.u64=0;
     return;
   }
@@ -15,6 +16,7 @@ extern "C" void AimTargetSearch_827B9CD0(PPCContext& ctx,uint8_t* base) {
     const float weight=static_cast<float>(ctx.f3.f64*ma::search_scale);
     if (std::isfinite(distance) && std::isfinite(weight)) {
       ctx.f2.f64=distance; ctx.f3.f64=weight;
+      ma::counters.scaled_searches.fetch_add(1,std::memory_order_relaxed);
     }
   }
   __imp__AimTargetSearch_827B9CD0(ctx,base);

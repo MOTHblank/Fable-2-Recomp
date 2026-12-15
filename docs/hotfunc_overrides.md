@@ -200,3 +200,10 @@ detection remains independent of device ownership. When aim is detected,
 optional keyboard-stick suppression restores the exact non-MnK stick axes,
 leaving packet, buttons and triggers untouched. Photo polls and other guest
 users do not opt into the sample.
+
+Live aim configuration uses a synchronized snapshot and revision, seeded from
+startup TOML. Console edits reset the route and publish a new revision; the
+cursor and guest-pad paths recheck the revision before applying decisions.
+The wheel listener is registered even when aim starts disabled, and the disabled
+cursor path skips route locking. Diagnostics count actual moves, native release
+outcomes, magnet nudges, hop attempts and overridden searches; no per-tick log.

@@ -109,7 +109,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   const uint32_t state_ptr = ctx.r4.u32;
 
   rex::input::MnkPollSample sample{};
-  if (user_index==0 && fable2::config::Get().mouse_direct_aim) {
+  if (user_index==0 && fable2::mouseaim::Enabled()) {
     ScopedMnkSample capture(&sample);
     __imp__ProcessAndProcessAndProcess1013_822B2D60(ctx, base);
   } else {
@@ -144,7 +144,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
           static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbRxOffset)),
           static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbRyOffset))};
       if (fable2::photomode::RoutePhotoPad(pad)) {
-        if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+        if (fable2::mouseaim::Enabled()) fable2::mouseaim::Reset();
         rex::input::mnk::SetDirectMouseEligible(false);
         for (uint32_t offset = kButtonsOffset; offset <= kThumbRyOffset; offset += 2)
           REX_STORE_U16(state_ptr + offset, 0);
@@ -158,14 +158,14 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   if (user_index != 0) return;
   if (ctx.r3.u32 != 0 || state_ptr < 0x10000u || (state_ptr&3) ||
       state_ptr>UINT32_MAX-15u || !REXCVAR_GET(mouse_direct_look) || !REXCVAR_GET(mouse_look)) {
-    if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+    if (fable2::mouseaim::Enabled()) fable2::mouseaim::Reset();
     return;
   }
   auto* mem=fable2::mouselook::memory_ref().load(std::memory_order_acquire);
   auto* heap=mem?mem->LookupHeap(state_ptr+kButtonsOffset):nullptr;
   if (!heap || mem->LookupHeap(state_ptr+15u)!=heap ||
       heap->QueryRangeAccess(state_ptr+kButtonsOffset,state_ptr+15u)!=rex::memory::PageAccess::kReadWrite) {
-    if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+    if (fable2::mouseaim::Enabled()) fable2::mouseaim::Reset();
     return;
   }
 
@@ -182,7 +182,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
       (buttons & special_camera_buttons) != 0) {
     // LT = Look-At / Target Lock, LB = first-person, R3 = View Hero.
     // Those modes keep the SDK's ordinary virtual-stick mapping while active.
-    if (fable2::config::Get().mouse_direct_aim) fable2::mouseaim::Reset();
+    if (fable2::mouseaim::Enabled()) fable2::mouseaim::Reset();
     rex::input::mnk::SetDirectMouseEligible(false);
     return;
   }
@@ -191,7 +191,8 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   // is still only a native right-stick value; collision, authored framing and
   // camera constraints remain downstream in the game's own controller.
   rex::input::mnk::SetDirectMouseEligible(true);
-  if (fable2::config::Get().mouse_direct_aim) {
+  if (fable2::mouseaim::Enabled()) {
+    const auto aim_cfg=fable2::mouseaim::GetSettings();
     bool changed=false,detected=false;
     const bool held=(buttons&rex::input::X_INPUT_GAMEPAD_Y)!=0;
     const bool keyboard_aim=sample.valid && sample.keyboard_present &&
@@ -200,10 +201,10 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
     // injected non-MnK device with meaningful input blocks mouse automation;
     // small analog drift alone does not take over.
     const bool aiming=fable2::mouseaim::Poll(fable2::worldthread::LoadEpoch(),
-        fable2::mouseaim::Allowed() && sample.valid,held,changed,keyboard_aim,&detected);
+        fable2::mouseaim::Allowed() && sample.valid && fable2::mouseaim::Current(aim_cfg),held,changed,keyboard_aim,&detected);
     if (changed) fable2::mouselook::request_reset();
-    if (detected && sample.keyboard_present &&
-        fable2::config::Get().mouse_aim_suppress_keyboard_sticks) {
+    if (detected && sample.keyboard_present && fable2::mouseaim::Current(aim_cfg) &&
+        aim_cfg.mouse_aim_suppress_keyboard_sticks) {
       // The SDK captured these axes from every non-MnK contributor in the
       // very same poll. Never zero the merged axes or infer WASD from values.
       REX_STORE_U16(state_ptr+kThumbLxOffset,static_cast<uint16_t>(sample.other_lx));

@@ -225,3 +225,11 @@ SDK captures the non-keyboard sticks in the same guest-user-0 poll, preserving
 controller and remote-pad axes. Keyboard-bound Y is required for mouse aim;
 meaningful non-keyboard activity takes priority. Rebuild both runtime SDKs
 and the title after updating the submodule.
+
+Developer console (`~`): `f2 aim status`, `f2 aim on`, `f2 aim off`,
+`f2 aim set sens 0.001`, `f2 aim set sticky 0.2`, `f2 aim help`, and
+`f2 aim reset` (restore startup TOML values). File transport uses the same
+commands without the `f2` prefix. Session changes never save TOML; use the
+launcher for persistent settings. Each edit drops pending aim input. Status
+reports current route, highlight and lifetime counters (wheel attempts, not
+confirmed switches). Direct camera and mouse look must already be enabled.

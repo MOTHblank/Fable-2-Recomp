@@ -10,8 +10,9 @@ class WheelListener final : public rex::ui::WindowInputListener {
  public:
   void OnMouseWheel(rex::ui::MouseEvent& event) override {
     static_assert(rex::ui::MouseEvent::kScrollPerDetent==WheelQueue::kDetent);
-    if (event.scroll_y() && Allowed() && config::Get().mouse_aim_release &&
-        config::Get().mouse_aim_wheel && rex::input::mnk::IsMouseLookActive())
+    if (!event.scroll_y() || !Allowed() || !rex::input::mnk::IsMouseLookActive()) return;
+    const auto cfg=GetSettings();
+    if (cfg.mouse_aim_release && cfg.mouse_aim_wheel && Current(cfg))
       FeedWheel(worldthread::LoadEpoch(),event.scroll_y());
   }
 };
