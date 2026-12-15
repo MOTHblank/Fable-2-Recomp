@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private string? _executableDirectory;
     private bool _loading = true;
     private bool _gameReady;
+    private bool _configurationLoaded;
     private CancellationTokenSource? _verification;
     private bool _closed;
     private readonly bool _extractForBuild = Array.Exists(Environment.GetCommandLineArgs(),
@@ -98,10 +99,12 @@ public partial class MainWindow : Window
         _executableDirectory = _gameDirectory;
         GamePathText.Text = _gameDirectory;
         _gameReady = false;
+        _configurationLoaded = false;
         LaunchButton.IsEnabled = false;
         try
         {
             LoadConfiguration();
+            _configurationLoaded = true;
             await VerifyInstallationAsync();
         }
         catch (Exception exception)
@@ -113,7 +116,7 @@ public partial class MainWindow : Window
 
     private async Task<GameLaunchPlan?> VerifyInstallationAsync()
     {
-        if (_verification is not null || _extracting || _closed ||
+        if (_verification is not null || _extracting || _closed || !_configurationLoaded ||
             _gameDirectory is null || _executableDirectory is null) return null;
 
         string directory = _gameDirectory;
@@ -185,7 +188,10 @@ public partial class MainWindow : Window
             _verification.Cancel();
             return;
         }
-        await VerifyInstallationAsync();
+        if (!_configurationLoaded)
+            await SetGameDirectoryAsync(_gameDirectory ?? AppContext.BaseDirectory);
+        else
+            await VerifyInstallationAsync();
     }
 
     private void LoadConfiguration()
@@ -677,6 +683,8 @@ public partial class MainWindow : Window
                     ExtractionOverlay.Visibility = Visibility.Collapsed;
                     ExtractionStatusText.Visibility = Visibility.Visible;
                     ExtractionStatusText.Text = "Extraction stopped.";
+                    StatusText.Text = "Verify game files before launching.";
+                    ConfigStateText.Text = "Verification required";
                     if (_extractForBuild) Application.Current.Shutdown(1);
                     return;
                 }
@@ -685,6 +693,8 @@ public partial class MainWindow : Window
                     ExtractionOverlay.Visibility = Visibility.Collapsed;
                     ExtractionStatusText.Visibility = Visibility.Visible;
                     ExtractionStatusText.Text = "Extraction failed.";
+                    StatusText.Text = "Verify game files before launching.";
+                    ConfigStateText.Text = "Verification required";
                     MessageBox.Show(this, error, "Could not extract ISO",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                     if (_extractForBuild) Application.Current.Shutdown(1);
