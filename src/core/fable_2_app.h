@@ -46,6 +46,7 @@
 // #include "fps_probe.h"
 #include "mnk_config_bridge.h"
 #include "photo_input.h"
+#include "photo_dialog.h"
 #include "mouse_look.h"
 #include "menu_items.h"
 #include <rex/input/input_system.h>
@@ -90,6 +91,7 @@ class Fable2App : public rex::ReXApp {
   std::jthread alloc_watch_thread_;
 #endif
   std::unique_ptr<fable2::promptoverlay::PromptOverlayDialog> prompt_overlay_;
+  std::unique_ptr<fable2::photomode::PhotoDialog> photo_dialog_;
   bool use_default_d3d12_plugin_ = false;
  public:
   using rex::ReXApp::ReXApp;
@@ -118,6 +120,7 @@ class Fable2App : public rex::ReXApp {
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     prompt_overlay_ =
         std::make_unique<fable2::promptoverlay::PromptOverlayDialog>(drawer);
+    photo_dialog_ = std::make_unique<fable2::photomode::PhotoDialog>(drawer);
   }
 
   // Emulate the Xbox 360 Xenos GPU. Two plugins are staged next to the exe:
@@ -535,6 +538,7 @@ class Fable2App : public rex::ReXApp {
     // could otherwise outlive this runtime and access freed arena pages.
     fable2::buttonprompts::Stop();
     fable2::promptoverlay::Clear();
+    photo_dialog_.reset();
     prompt_overlay_.reset();
 #ifdef FABLE2_ALLOC_WATCH
     alloc_watch_thread_.request_stop();

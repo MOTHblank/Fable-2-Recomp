@@ -5,6 +5,7 @@
 #include <mutex>
 #include "photo_input_math.h"
 #include "photo_lens.h"
+#include "photo_menu.h"
 
 namespace fable2::photomode {
 class FreezeSession {
@@ -20,12 +21,14 @@ class FreezeSession {
     Adjustment adjustment{};
     bool interactive = false;
     Lens lens{};
+    Menu menu{};
   };
 
   bool Start(uint64_t epoch, Clock::time_point now, int seconds, bool interactive = false) {
     if (!epoch || seconds < 1 || seconds > 30) return false;
     std::lock_guard<std::mutex> lock(mu_);
     request_ = {++generation_, epoch, now + std::chrono::seconds(seconds), 0, false, interactive, {}, interactive};
+    request_.menu.open = interactive;
     return true;
   }
 
@@ -49,12 +52,47 @@ class FreezeSession {
     return true;
   }
 
+  bool MenuOpen(uint64_t token, uint64_t epoch, Clock::time_point now, bool open) {
+    std::lock_guard lock(mu_);
+    Expire(epoch,now);
+    if (!token || request_.generation != token || !request_.interactive) return false;
+    SetMenuOpen(request_.menu,open);
+    return true;
+  }
+  bool SetHud(uint64_t token, uint64_t epoch, Clock::time_point now, bool visible) {
+    std::lock_guard lock(mu_);
+    Expire(epoch,now);
+    if (!token || request_.generation != token) return false;
+    request_.menu.hide_hud = !visible;
+    return true;
+  }
+  bool MenuSelect(uint64_t token, uint64_t epoch, Clock::time_point now, Row row) {
+    std::lock_guard lock(mu_);
+    Expire(epoch,now);
+    if (!token || request_.generation != token || !request_.active ||
+        !request_.interactive || !request_.menu.open || static_cast<unsigned>(row)>=kRowCount) return false;
+    request_.menu.selected=static_cast<unsigned>(row);
+    return true;
+  }
+  bool MenuEdit(uint64_t token, uint64_t epoch, Clock::time_point now, Row row, int direction) {
+    std::lock_guard lock(mu_);
+    Expire(epoch,now);
+    if (!token || request_.generation != token || !request_.active ||
+        !request_.interactive || !request_.menu.open) return false;
+    if (static_cast<unsigned>(row) >= kRowCount) return false;
+    request_.menu.selected = static_cast<unsigned>(row);
+    if (EditRow(request_.menu,request_.adjustment,request_.lens,row,direction)==MenuResult::Exit)
+      request_ = {};
+    return true;
+  }
   void Advance(uint64_t token, uint64_t epoch, Clock::time_point now, const Pad& pad, float dt,
                RawMotion mouse = {}) {
     std::lock_guard<std::mutex> lock(mu_);
     Expire(epoch, now);
-    if (request_.generation == token && token && request_.active && request_.interactive)
-      request_.adjustment = Move(request_.adjustment, pad, dt, mouse);
+    if (request_.generation != token || !token || !request_.active || !request_.interactive) return;
+    const auto nav = Navigate(request_.menu,request_.adjustment,request_.lens,pad);
+    if (nav.exit) { request_ = {}; return; }
+    if (!nav.consume) request_.adjustment = Move(request_.adjustment,pad,dt,mouse);
   }
 
   void StopInteractive() {

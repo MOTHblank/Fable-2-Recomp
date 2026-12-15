@@ -161,6 +161,45 @@ struct ScopedPose {
 };
 }  // namespace freeze_detail
 
+// Upstream #169 identifies this byte as the game's SetDrawGUI flag. Scope
+// suppression to the existing render invocation; do not leave a persistent
+// guest write on menu exit, world changes, or disabled photo mode.
+class ScopedHud {
+ public:
+  ScopedHud() {
+    const auto request=Freeze().Get(worldthread::LoadEpoch(),FreezeSession::Clock::now());
+    if (!request.active || !request.menu.hide_hud || in_scope_) return;
+    mem_=mouselook::memory_ref().load(std::memory_order_acquire);
+    if (!mem_ || !freeze_detail::Writable(*mem_,kDrawGui&~3u)) return;
+    uint32_t word;
+    if (!freeze_detail::ReadWord(*mem_,kDrawGui&~3u,word)) return;
+    original_=static_cast<uint8_t>(word>>8);
+    if (original_!=1) return; // Only override a known boolean true.
+    epoch_=worldthread::LoadEpoch();
+    *mem_->TranslateVirtual<uint8_t*>(kDrawGui)=0;
+    in_scope_=applied_=true;
+  }
+  ~ScopedHud() {
+    if (!applied_) return;
+    if (epoch_==worldthread::LoadEpoch() &&
+        mem_==mouselook::memory_ref().load(std::memory_order_acquire) &&
+        freeze_detail::Writable(*mem_,kDrawGui&~3u)) {
+      auto* flag=mem_->TranslateVirtual<uint8_t*>(kDrawGui);
+      if (*flag==0) *flag=original_;
+    }
+    in_scope_=false;
+  }
+  ScopedHud(const ScopedHud&)=delete;
+  ScopedHud& operator=(const ScopedHud&)=delete;
+ private:
+  static constexpr uint32_t kDrawGui=0x8331930Eu;
+  inline static thread_local bool in_scope_=false;
+  rex::memory::Memory* mem_=nullptr;
+  uint64_t epoch_=0;
+  uint8_t original_=0;
+  bool applied_=false;
+};
+
 // Called only by the existing outer world hook, after its Lua service.
 // Failure always falls through to the original generated world update.
 inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {

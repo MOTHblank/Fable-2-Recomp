@@ -610,11 +610,18 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
       out("photo", "freeze cancelled");
     } else if (mode == "hotkeys" && W.size() == 3 && (W[2] == "on" || W[2] == "off")) {
       pm::photo_hotkeys.store(W[2] == "on");
-      out("photo", W[2] == "on" ? "F6 toggle enabled for this run" : "F6 toggle disabled");
+      out("photo", W[2] == "on" ? "F8 toggle enabled for this run" : "F8 toggle disabled");
     } else if (mode == "status" && W.size() <= 2) {
       const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
       out("photo", state.active ? (state.interactive ? "interactive photo mode active" : "camera-only freeze active") :
                    state.generation ? "freeze requested" : "off");
+    } else if ((mode == "menu" || mode == "hud") && W.size()==3 && (W[2]=="on" || W[2]=="off")) {
+      const auto now=pm::FreezeSession::Clock::now();
+      const auto epoch=worldthread::LoadEpoch();
+      const auto req=pm::Freeze().Get(epoch,now);
+      const bool ok=mode=="menu"?pm::Freeze().MenuOpen(req.generation,epoch,now,W[2]=="on"):
+          pm::Freeze().SetHud(req.generation,epoch,now,W[2]=="on");
+      out("photo",ok?"setting updated":"no compatible photo session",!ok);
     } else if (mode == "lens") {
       pm::Lens lens{};
       bool valid = W.size() >= 3 && W.size() <= 8;
@@ -672,7 +679,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo reset | photo off | photo status", true);
     }
     return true;
   }
@@ -1789,23 +1796,31 @@ inline void hold_paused(uint8_t* base, bool file_mode) {
   }
 }
 
-// Optional Windows F6 shortcut, not dependent on the console file transport.
+// Optional Windows F8 shortcut (F6 belongs to SDK graphics effects), not dependent on the console file transport.
 // Edge tracking also runs while disabled or unfocused, preventing a held key
 // from opening the mode on refocus or immediately after enabling.
 inline void poll_photo_key() {
 #ifdef _WIN32
   namespace pm = fable2::photomode;
   static bool previous = false;
-  const bool down = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
+  static bool previous_menu = false;
+  const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+  const bool menu_down = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
   const bool edge = down && !previous;
+  const bool menu_edge = menu_down && !previous_menu;
   previous = down;
-  if (!edge || !pm::photo_hotkeys.load() || !pm::photo_focused.load()) return;
+  previous_menu = menu_down;
+  if ((!edge && !menu_edge) || !pm::photo_focused.load()) return;
   DWORD pid = 0;
   GetWindowThreadProcessId(GetForegroundWindow(), &pid);
   if (pid != GetCurrentProcessId()) return;
   const auto now = pm::FreezeSession::Clock::now();
   const auto epoch = worldthread::LoadEpoch();
-  if (pm::Freeze().Get(epoch, now).generation) pm::Freeze().Stop();
+  const auto req = pm::Freeze().Get(epoch,now);
+  if (menu_edge && req.active && req.interactive)
+    pm::Freeze().MenuOpen(req.generation,epoch,now,!req.menu.open);
+  if (!edge || !pm::photo_hotkeys.load()) return;
+  if (req.generation) pm::Freeze().Stop();
   else if (!S().paused && rex::cvar::GetFlagByName("skipHash") != "true")
     pm::Freeze().Start(epoch, now, 30, true);
 #endif
@@ -1996,9 +2011,16 @@ extern "C" void GameWorldState_Update_821D43D8(PPCContext& ctx, uint8_t* base) {
     // Never suppress a world update while a Lua dispatch is unacknowledged.
     auto& s = fable2::console::S();
     const uint64_t outstanding = s.step_inflight.load();
-    if ((outstanding == 0 || s.lua_done.load() == outstanding) &&
-        !s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0 &&
-        fable2::photomode::TryFreezeWorld(ctx, base)) return;
+    const bool lua_idle = (outstanding == 0 || s.lua_done.load() == outstanding) &&
+        !s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0;
+    if (lua_idle) {
+      if (fable2::photomode::TryFreezeWorld(ctx, base)) return;
+    } else {
+      // Do not leave interactive input isolated while normal simulation runs
+      // for Lua. Preserve the existing console-only freeze behavior.
+      fable2::photomode::Freeze().StopInteractive();
+      fable2::photomode::SyncPhotoInput();
+    }
   }
   __imp__GameWorldState_Update_821D43D8(ctx, base);
 }
