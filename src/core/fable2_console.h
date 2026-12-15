@@ -51,6 +51,7 @@
 #include "fable2_fit_window.h"
 #include "fable2_gui_lua.h"
 #include "remote_input_state.h"
+#include "fable2_photo_freeze.h"
 
 // The SDK's `~` console (ImGui overlay) logs through REXLOG_* and can register
 // commands with REXCVAR_DEFINE_COMMAND_ARGS (rex/cvar.h). Both are optional here
@@ -588,16 +589,43 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
   }
   if (name == "help") {
     out("help", "host commands: wait waitfor exec echo peek poke expect find <number> freeze unfreeze trace status cvars dumpmem "
-                "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad. "
+                "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad photo. "
                 "Chain with ';'. Lua commands follow (their text appears in the log).");
     return false;  // Lua prints its own command list too
   }
   if (name == "hosthelp") {
     out("help",
         "host commands: wait waitfor exec echo peek poke expect find freeze unfreeze trace status cvars dumpmem "
-        "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad. "
+        "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad photo. "
         "Everything else (warp, god, gold, giveall, ...) runs in Lua: type help. "
         "Separate commands with ';'. Addresses are hex guest addresses.");
+    return true;
+  }
+  if (name == "photo") {
+    namespace pm = fable2::photomode;
+    const std::string mode = W.size() > 1 ? W[1] : "status";
+    if (mode == "off" && W.size() == 2) {
+      pm::Freeze().Stop();
+      out("photo", "freeze cancelled");
+    } else if (mode == "status" && W.size() <= 2) {
+      const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
+      out("photo", state.active ? "camera-only freeze active" :
+                   state.generation ? "freeze requested" : "off");
+    } else if (mode == "freeze" && W.size() <= 3) {
+      int64_t seconds = 10;
+      if ((W.size() == 3 && !parse_i(W[2], seconds)) || seconds < 1 || seconds > 30) {
+        out("photo", "freeze duration must be 1..30 seconds", true);
+      } else if (rex::cvar::GetFlagByName("skipHash") == "true") {
+        out("photo", "freeze unavailable with skipHash", true);
+      } else if (!pm::Freeze().Start(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now(),
+                                     static_cast<int>(seconds))) {
+        out("photo", "freeze requires a loaded world", true);
+      } else {
+        out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
+      }
+    } else {
+      out("photo", "usage: photo freeze [1..30 seconds] | photo off | photo status", true);
+    }
     return true;
   }
   if (name == "status") {
@@ -1657,7 +1685,7 @@ inline void poll_pause_key() {
 // Host commands that work while the game thread is held: they only read or
 // write memory and console state, and pause/step end the hold.
 inline bool runs_while_paused(const std::string& line) {
-  static const char* kSafe[] = { "pause", "step", "status", "echo", "hosthelp", "peek", "poke", "peekf",
+  static const char* kSafe[] = { "pause", "step", "status", "photo", "echo", "hosthelp", "peek", "poke", "peekf",
                                  "pokef", "peekstr", "freeze", "freezef", "unfreeze", "cvar", "cvars",
                                  "widescreen", "ws", "history", "dumpmem", "find", "findf", "findstr" };
   std::string head = line.substr(0, line.find_first_of(" \t"));
@@ -1893,6 +1921,12 @@ extern "C" void GameWorldState_Update_821D43D8(PPCContext& ctx, uint8_t* base) {
   if (!fable2::worldthread::InService()) {
     const fable2::worldthread::ServiceScope service;
     fable2::console::service_world_thread(ctx, base);
+    // Never suppress a world update while a Lua dispatch is unacknowledged.
+    auto& s = fable2::console::S();
+    const uint64_t outstanding = s.step_inflight.load();
+    if ((outstanding == 0 || s.lua_done.load() == outstanding) &&
+        !s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0 &&
+        fable2::photomode::TryFreezeWorld(ctx, base)) return;
   }
   __imp__GameWorldState_Update_821D43D8(ctx, base);
 }
