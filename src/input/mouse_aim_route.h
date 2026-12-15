@@ -6,9 +6,9 @@
 #include <cmath>
 #include <cstdint>
 #include <mutex>
+#include "mouse_aim_pull.h"
 
 namespace fable2::mouseaim {
-struct Motion { float x=0,y=0; };
 inline constexpr auto kFresh=std::chrono::milliseconds(350);
 inline Motion CursorDelta(Motion p,double aspect,double sens,double ratio,bool invert) {
   if (!std::isfinite(p.x)||!std::isfinite(p.y)) return {};
@@ -30,7 +30,7 @@ class Route {
     if (epoch!=epoch_ || (held_ && !Fresh(poll_,now))) Reset();
     epoch_=epoch; held_=true; poll_=now;
     const bool next=!blocked_ && owner_ && Fresh(tick_,now);
-    if (active_!=next) pending_={};
+    if (active_!=next) { pending_={}; pull_.Reset(); }
     active_=next;
     return active_;
   }
@@ -50,13 +50,22 @@ class Route {
   Motion Cursor(uint64_t epoch,uint32_t owner,Time now) {
     if (!owner || !held_ || epoch!=epoch_ || !Fresh(poll_,now)) { pending_={}; return {}; }
     // Fail closed on multiple observed targeting objects until aim is released.
-    if (owner_ && owner_!=owner) { blocked_=true; pending_={}; return {}; }
+    if (owner_ && owner_!=owner) { blocked_=true; pending_={}; pull_.Reset(); return {}; }
     const bool fresh=owner_ && Fresh(tick_,now);
+    if (!fresh) pull_.Reset();
     owner_=owner; tick_=now;
     const auto p=active_ && fresh && !blocked_?pending_:Motion{};
     pending_={};
     return p;
   }
+  PullDecision Pull(uint64_t epoch,uint32_t owner,uint32_t slot,uint32_t target,
+                    Motion delta,double threshold,bool enabled,bool stick_idle,Time now) {
+    if (!active_ || blocked_ || epoch!=epoch_ || owner!=owner_ || !Fresh(poll_,now) || !Fresh(tick_,now)) {
+      pull_.Reset(); return {};
+    }
+    return pull_.Step(slot,target,delta,threshold,enabled,stick_idle,now);
+  }
+  void ResetPull() { pull_.Reset(); }
  private:
   static bool Fresh(Time then,Time now) { return now>=then && now-then<=kFresh; }
   uint64_t epoch_=0;
@@ -64,6 +73,7 @@ class Route {
   bool held_=false,active_=false,blocked_=false;
   Time tick_{},poll_{};
   Motion pending_{};
+  HighlightPull pull_{};
 };
 inline std::mutex route_mutex;
 inline Route route;
@@ -83,4 +93,19 @@ inline Motion Cursor(uint64_t epoch,uint32_t owner) {
   std::lock_guard lock(route_mutex);
   return route.Cursor(epoch,owner,Route::Clock::now());
 }
+inline PullDecision Pull(uint64_t epoch,uint32_t owner,uint32_t slot,uint32_t target,
+                         Motion delta,double threshold,bool enabled,bool stick_idle) {
+  std::lock_guard lock(route_mutex);
+  return route.Pull(epoch,owner,slot,target,delta,threshold,enabled,stick_idle,Route::Clock::now());
+}
+inline void ResetPull() { std::lock_guard lock(route_mutex); route.ResetPull(); }
+// Only the synchronous cursor invocation may override its own target search.
+inline thread_local uint32_t suppressed_search_owner=0;
+struct SearchScope {
+  explicit SearchScope(uint32_t owner):previous(suppressed_search_owner) { suppressed_search_owner=owner; }
+  ~SearchScope() { suppressed_search_owner=previous; }
+  SearchScope(const SearchScope&)=delete;
+  SearchScope& operator=(const SearchScope&)=delete;
+  uint32_t previous;
+};
 } // namespace fable2::mouseaim

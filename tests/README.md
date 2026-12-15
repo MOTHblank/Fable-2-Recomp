@@ -204,5 +204,5 @@ mouse_direct_aim under [input] in fable2_config.toml. Aim with the keyboard
 binding for Y (RMB by default); the native cursor must report recently before
 raw motion switches lanes. Mouse sensitivity defaults to 0.0007 cursor units
 per pixel, with aspect-adjusted Y and optional inversion. Single-player only;
-left-stick/WASD remains native, as does release of highlighted targets. The
+left-stick/WASD remains native. Mouse highlight release is experimental. The
 feature is off by default and bypassed in photo mode or with skipHash.
