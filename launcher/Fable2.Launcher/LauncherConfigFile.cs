@@ -14,13 +14,37 @@ public static class LauncherConfigFile
         return values;
     }
 
-    private static readonly Regex ValuePattern = new(
-        @"^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*(?:#.*)?$",
+    // Match only the bare root key and assignment prefix; a regex cannot
+    // reliably distinguish a TOML string's literal '#' from an inline comment.
+    private static readonly Regex AssignmentPattern = new(
+        @"^(\s*)([A-Za-z0-9_]+)(\s*=\s*)",
         RegexOptions.Compiled);
 
-    private static readonly Regex AssignmentPattern = new(
-        @"^(\s*)([A-Za-z0-9_]+)(\s*=\s*)(.*?)(\s+#.*)?$",
-        RegexOptions.Compiled);
+    private static int ValueEnd(string line, int start)
+    {
+        char quote = '\0';
+        int i = start;
+        for (; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (quote != '\0')
+            {
+                // Only basic (double-quoted) strings have escape sequences.
+                if (quote == '"' && c == '\\' && i + 1 < line.Length)
+                    i++;
+                else if (c == quote)
+                    quote = '\0';
+            }
+            else if (c == '"' || c == '\'')
+                quote = c;
+            else if (c == '#')
+                break;
+        }
+
+        // Keep the original whitespace and comment together as the suffix.
+        while (i > start && char.IsWhiteSpace(line[i - 1])) i--;
+        return i;
+    }
 
     public static Dictionary<string, string> ReadValues(string path)
     {
@@ -32,10 +56,10 @@ public static class LauncherConfigFile
             // ReXGlue cvars are root keys. Do not mistake an unrelated table's
             // setting for a global option with the same name.
             if (line.TrimStart().StartsWith('[')) break;
-            Match match = ValuePattern.Match(line);
+            Match match = AssignmentPattern.Match(line);
             if (match.Success)
             {
-                values[match.Groups[1].Value] = match.Groups[2].Value.Trim();
+                values[match.Groups[2].Value] = line[match.Length..ValueEnd(line, match.Length)];
             }
         }
         return values;
@@ -66,8 +90,8 @@ public static class LauncherConfigFile
             if (!settings.TryGetValue(key, out string? value)) continue;
 
             // Retain indentation, spacing and any existing inline explanation.
-            lines[i] = match.Groups[1].Value + key + match.Groups[3].Value + value +
-                       match.Groups[5].Value;
+            int end = ValueEnd(lines[i], match.Length);
+            lines[i] = lines[i][..match.Length] + value + lines[i][end..];
             updated.Add(key);
         }
 

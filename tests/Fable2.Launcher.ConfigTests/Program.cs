@@ -39,6 +39,75 @@ try
     Require(roundTrip["custom_mod"] == "true", "roundtrip unknown setting failed");
     Console.WriteLine("Launcher configuration roundtrip passed.");
 
+    string quotedPath = Path.Combine(testDirectory, "quoted.toml");
+    string[] quotedLines =
+    [
+        "basic = \"a # b\" # original comment",
+        "literal = 'a\\#b' # literal comment",
+        "escaped = \"a\\\"#b\" # escaped quote comment",
+        "backslash = \"a\\\\\"#adjacent comment",
+        "unknown = \"keep # me\" # leave intact",
+        "[other]",
+        "basic = \"table # value\""
+    ];
+    File.WriteAllLines(quotedPath, quotedLines);
+    var quoted = LauncherConfigFile.ReadValues(quotedPath);
+    Require(quoted["basic"] == "\"a # b\"", "hash in basic string lost");
+    Require(quoted["literal"] == "'a\\#b'", "hash in literal string lost");
+    Require(quoted["escaped"] == "\"a\\\"#b\"", "escaped quote ended string early");
+    Require(quoted["backslash"] == "\"a\\\\\"", "escaped backslash hid closing quote");
+    var replacement = new Dictionary<string, string>
+    {
+        ["basic"] = "\"new # value\"",
+        ["literal"] = "'new # literal'",
+        ["escaped"] = "\"new\\\"#value\"",
+        ["backslash"] = "\"new\\\\\""
+    };
+    LauncherConfigFile.WriteValues(quotedPath, replacement, replacement.Keys.ToArray());
+    string[] quotedUpdated = File.ReadAllLines(quotedPath);
+    foreach (var (key, value) in replacement)
+        Require(LauncherConfigFile.ReadValues(quotedPath)[key] == value, "quoted roundtrip failed: " + key);
+    Require(quotedUpdated[0] == "basic = \"new # value\" # original comment", "basic comment was not preserved");
+    Require(quotedUpdated[1].EndsWith(" # literal comment"), "literal comment was not preserved");
+    Require(quotedUpdated[2].EndsWith(" # escaped quote comment"), "escaped quote comment was not preserved");
+    Require(quotedUpdated[3].EndsWith("#adjacent comment"), "adjacent comment was not preserved");
+    Require(quotedUpdated[4] == quotedLines[4] && quotedUpdated[^1] == quotedLines[^1],
+        "unrelated quoted settings changed");
+
+    string verificationDirectory = Path.Combine(testDirectory, "verification");
+    Directory.CreateDirectory(verificationDirectory);
+    Require(!(await GameCompatibilityInspector.InspectAsync(verificationDirectory)).Supported,
+        "missing XEX passed asynchronous verification");
+    string verificationXex = Path.Combine(verificationDirectory, "default.xex");
+    byte[] verificationBytes = new byte[3 * 1024 * 1024 + 17];
+    new Random(42).NextBytes(verificationBytes);
+    File.WriteAllBytes(verificationXex, verificationBytes);
+    var percentages = new List<int>();
+    var asyncCompatibility = await GameCompatibilityInspector.InspectAsync(verificationDirectory,
+        new InlineProgress(percentages.Add));
+    string verificationHash = Convert.ToHexString(SHA256.HashData(verificationBytes)).ToLowerInvariant();
+    Require(!asyncCompatibility.Supported && asyncCompatibility.Message.Contains(verificationHash),
+        "asynchronous verification did not hash the complete file");
+    Require(asyncCompatibility == GameCompatibilityInspector.Inspect(verificationDirectory),
+        "synchronous and asynchronous compatibility differ");
+    Require(percentages[0] == 0 && percentages[^1] == 100 &&
+        percentages.SequenceEqual(percentages.Distinct().Order()), "verification progress is not monotonic");
+    using (var cancellation = new CancellationTokenSource())
+    {
+        bool cancelled = false;
+        try
+        {
+            await GameCompatibilityInspector.InspectAsync(verificationDirectory,
+                new InlineProgress(percent =>
+                {
+                    if (percent > 0) cancellation.Cancel();
+                }), cancellation.Token);
+        }
+        catch (OperationCanceledException) { cancelled = true; }
+        Require(cancelled, "mid-hash cancellation was ignored");
+    }
+    Console.WriteLine("Quoted TOML and asynchronous compatibility regression tests passed.");
+
 
     foreach (string aa in new[] { "none", "fxaa", "fxaa_extreme" })
     {
@@ -429,4 +498,9 @@ static void WriteGdfxEntry(Stream stream, uint sector, uint size, byte attribute
     // Entries are 4-byte aligned in GDFX directories.
     int padding = (4 - (14 + nameBytes.Length) % 4) % 4;
     for (int i = 0; i < padding; i++) stream.WriteByte(0);
+}
+
+sealed class InlineProgress(Action<int> report) : IProgress<int>
+{
+    public void Report(int value) => report(value);
 }

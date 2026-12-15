@@ -8,16 +8,51 @@ public sealed record GameCompatibility(string Label, string Message, bool Suppor
 
 public static class GameCompatibilityInspector
 {
-    public static GameCompatibility Inspect(string directory)
+    public static GameCompatibility Inspect(string directory) =>
+        InspectCore(directory, null, CancellationToken.None);
+
+    public static Task<GameCompatibility> InspectAsync(string directory,
+        IProgress<int>? progress = null, CancellationToken cancellationToken = default) =>
+        Task.Run(() => InspectCore(directory, progress, cancellationToken), cancellationToken);
+
+    private static GameCompatibility InspectCore(string directory,
+        IProgress<int>? progress, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         string xex = Path.Combine(directory, "default.xex");
         if (!File.Exists(xex))
             return new("Content missing", "default.xex is missing here. Use Extract from ISO to add your game disc.", false);
+
         using FileStream input = File.OpenRead(xex);
-        string hash = Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant();
-        return Classify(hash,
+        using IncrementalHash sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[1024 * 1024];
+        long length = input.Length;
+        long processed = 0;
+        int lastPercent = 0;
+        progress?.Report(0);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int read = input.Read(buffer, 0, buffer.Length);
+            if (read == 0) break;
+            sha.AppendData(buffer, 0, read);
+            processed += read;
+            // Reserve 100% for successful completion of the full hash.
+            int percent = length == 0 ? 0 : (int)Math.Min(99, processed * 100.0 / length);
+            if (percent != lastPercent)
+            {
+                progress?.Report(percent);
+                lastPercent = percent;
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        string hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+        GameCompatibility result = Classify(hash,
             path => File.Exists(Path.Combine(directory, path)),
             path => Directory.Exists(Path.Combine(directory, path)));
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(100);
+        return result;
     }
 
     /// <summary>

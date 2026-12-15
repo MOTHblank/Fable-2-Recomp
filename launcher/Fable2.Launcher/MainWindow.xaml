@@ -232,6 +232,8 @@
               </Border>
               <Button x:Name="ExtractButton" Content="Extract from ISO" Click="ExtractClicked"
                       Style="{StaticResource SecondaryButton}" Margin="0,12,0,0" />
+              <Button x:Name="VerifyButton" Content="Verify game files" Click="VerifyClicked"
+                      Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" />
               <TextBlock x:Name="ExtractionStatusText" FontSize="12"
                          Foreground="{StaticResource MutedTextBrush}" Margin="0,10,0,0"
                          TextWrapping="Wrap" Visibility="Collapsed" />
@@ -437,9 +439,9 @@
           </Grid.ColumnDefinitions>
           <TextBlock x:Name="StatusText" Text="Extract a supported ISO into the installation folder to begin."
                      Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-          <Button Grid.Column="1" Content="Save settings" Click="SaveClicked"
+          <Button Grid.Column="1" x:Name="SaveButton" Content="Save settings" Click="SaveClicked"
                   Style="{StaticResource SecondaryButton}" MinWidth="125" />
-          <Button Grid.Column="3" x:Name="LaunchButton" Content="Play Fable II" Click="LaunchClicked"
+          <Button Grid.Column="3" x:Name="LaunchButton" IsEnabled="False" Content="Play Fable II" Click="LaunchClicked"
                   Style="{StaticResource PrimaryButton}" MinWidth="175" />
         </Grid>
         <Grid x:Name="AdvancedFooter" Visibility="Collapsed">
