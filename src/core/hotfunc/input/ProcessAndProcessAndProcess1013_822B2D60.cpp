@@ -8,6 +8,7 @@
 // stick to add/subtract as one camera input. Users 1-3 remain untouched.
 #include "fable_2_pch.h"
 #include "mouse_look.h"
+#include "photo_input.h"
 
 #ifdef FABLE2_REMOTE_CONTROL
 extern "C" void Fable2StateProbeObservePad(uint32_t state_ptr);
@@ -40,6 +41,10 @@ constexpr uint32_t kButtonsOffset =
     kGamepadOffset + offsetof(rex::input::X_INPUT_GAMEPAD, buttons);
 constexpr uint32_t kLeftTriggerOffset =
     kGamepadOffset + offsetof(rex::input::X_INPUT_GAMEPAD, left_trigger);
+constexpr uint32_t kThumbLxOffset =
+    kGamepadOffset + offsetof(rex::input::X_INPUT_GAMEPAD, thumb_lx);
+constexpr uint32_t kThumbLyOffset =
+    kGamepadOffset + offsetof(rex::input::X_INPUT_GAMEPAD, thumb_ly);
 constexpr uint32_t kThumbRxOffset =
     kGamepadOffset + offsetof(rex::input::X_INPUT_GAMEPAD, thumb_rx);
 constexpr uint32_t kThumbRyOffset =
@@ -47,6 +52,7 @@ constexpr uint32_t kThumbRyOffset =
 
 static_assert(kButtonsOffset == 4);
 static_assert(kLeftTriggerOffset == 6);
+static_assert(kThumbLxOffset == 8 && kThumbLyOffset == 10);
 static_assert(kThumbRxOffset == 12);
 static_assert(kThumbRyOffset == 14);
 
@@ -97,6 +103,34 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
     Fable2StateProbeObservePad(state_ptr);
   }
 #endif
+
+  // Capture the SDK's merged pad before Direct mouse injection. During
+  // interactive photo mode, native MnK stick mapping supplies mouse motion.
+  // Keep the packet number and return code, neutralize only user 0's gamepad.
+  if (fable2::photomode::photo_capture_pending.load() &&
+      ctx.r3.u32 == 0 && user_index == 0 && state_ptr >= 0x10000u &&
+      !(state_ptr & 3) && state_ptr <= UINT32_MAX - 15u) {
+    auto* mem = fable2::mouselook::memory_ref().load(std::memory_order_acquire);
+    auto* heap = mem ? mem->LookupHeap(state_ptr + kButtonsOffset) : nullptr;
+    if (heap && mem->LookupHeap(state_ptr + 15u) == heap &&
+        heap->QueryRangeAccess(state_ptr + kButtonsOffset, state_ptr + 15u) ==
+            rex::memory::PageAccess::kReadWrite) {
+      const fable2::photomode::Pad pad{
+          REX_LOAD_U16(state_ptr + kButtonsOffset),
+          REX_LOAD_U8(state_ptr + kLeftTriggerOffset),
+          REX_LOAD_U8(state_ptr + kLeftTriggerOffset + 1),
+          static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbLxOffset)),
+          static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbLyOffset)),
+          static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbRxOffset)),
+          static_cast<int16_t>(REX_LOAD_U16(state_ptr + kThumbRyOffset))};
+      if (fable2::photomode::RoutePhotoPad(pad)) {
+        rex::input::mnk::SetDirectMouseEligible(false);
+        for (uint32_t offset = kButtonsOffset; offset <= kThumbRyOffset; offset += 2)
+          REX_STORE_U16(state_ptr + offset, 0);
+        return;
+      }
+    }
+  }
 
   // XamInputGetState-style success is 0. Direct mouse belongs to guest user 0;
   // all other users must receive the original merged state byte-for-byte.

@@ -1,7 +1,7 @@
 // Camera-only branch of upstream #169, adapted to the existing world hook.
 // Camera pose overrides are scoped to a camera-only update.
 #pragma once
-#include "photo_freeze_session.h"
+#include "photo_input.h"
 #include "world_thread.h"
 #include "mouse_look.h"
 #include <cstring>
@@ -158,6 +158,11 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
       !freeze_detail::Field(*mem, cameras, 0, probe)) return fail();
   if (!Freeze().Accept(request.generation, worldthread::LoadEpoch(),
                        FreezeSession::Clock::now(), self)) return false;
+  if (request.interactive) {
+    TickPhotoInput(request.generation, epoch);
+    if (Freeze().Get(epoch, FreezeSession::Clock::now()).generation != request.generation)
+      return false;
+  }
   scratch.r3.u64 = cameras;
   const freeze_detail::CameraPass pass(request.generation);
   freeze_detail::Call(scratch, base, 0x821B9320u);

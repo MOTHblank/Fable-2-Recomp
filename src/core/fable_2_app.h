@@ -45,6 +45,7 @@
 // Re-enable to re-measure the frame pacing:
 // #include "fps_probe.h"
 #include "mnk_config_bridge.h"
+#include "photo_input.h"
 #include "mouse_look.h"
 #include "menu_items.h"
 #include <rex/input/input_system.h>
@@ -169,7 +170,12 @@ class Fable2App : public rex::ReXApp {
     };
   }
 
+  void OnWindowFocusChanged(bool focused) override {
+    fable2::photomode::SetPhotoFocus(focused);
+  }
+
   void OnPostSetup() override {
+    fable2::photomode::SetPhotoFocus(window() && window()->HasFocus());
     fable2::branding::Apply(window());
     fable2::menu::SetQuitHandler([this] {
       app_context().CallInUIThread([this] {
@@ -520,6 +526,8 @@ class Fable2App : public rex::ReXApp {
 
   // Join any diagnostic thread before the guest memory arena is destroyed.
   void OnShutdown() override {
+    fable2::photomode::SetPhotoFocus(false);
+    fable2::photomode::Freeze().Stop();
     // Join prompt scanner before guest memory unmaps. The old detached worker
     // could otherwise outlive this runtime and access freed arena pages.
     fable2::buttonprompts::Stop();

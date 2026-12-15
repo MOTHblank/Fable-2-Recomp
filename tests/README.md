@@ -61,3 +61,16 @@ restored before returning. Rendering the derived pose, the render-camera flag,
 and guest ABI remain unverified in-game. No persistent camera pointer is used
 for restoration. The native math test covers axes, rotated movement, bounds,
 invalid quaternions, nonfinite inputs and request lifetime.
+
+Interactive photo mode (experimental): `photo fly 30` starts a bounded session
+with the SDK's user-0 merged pad. Left stick / mapped WASD move, right stick /
+native mapped mouse look, triggers move vertically (default Q/R), L3 boosts,
+Start / mapped Escape exits. Entry waits for neutral input; exit drains held
+input for at most 500 ms. Other guest users are untouched. `photo hotkeys on`
+enables the Windows F6 toggle for this run; F6 is reserved in the legacy map.
+Focus loss cancels interactive sessions, and stale pad samples stop movement.
+The existing console-only freeze remains available. The pinned SDK does not
+export InputSystem::GetState; this uses existing guest pad polling, which must
+be verified to continue while frozen. It deliberately does not add a second
+host input driver. The input test exercises motion, deadzones, entry/exit,
+stale samples, focus loss and interactive-session isolation.

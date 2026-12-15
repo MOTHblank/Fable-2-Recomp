@@ -607,9 +607,12 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
     if (mode == "off" && W.size() == 2) {
       pm::Freeze().Stop();
       out("photo", "freeze cancelled");
+    } else if (mode == "hotkeys" && W.size() == 3 && (W[2] == "on" || W[2] == "off")) {
+      pm::photo_hotkeys.store(W[2] == "on");
+      out("photo", W[2] == "on" ? "F6 toggle enabled for this run" : "F6 toggle disabled");
     } else if (mode == "status" && W.size() <= 2) {
       const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
-      out("photo", state.active ? "camera-only freeze active" :
+      out("photo", state.active ? (state.interactive ? "interactive photo mode active" : "camera-only freeze active") :
                    state.generation ? "freeze requested" : "off");
     } else if ((mode == "pose" && W.size() == 8) || (mode == "reset" && W.size() == 2)) {
       pm::Adjustment a{};
@@ -631,20 +634,22 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "request photo freeze first", true);
       else
         out("photo", "relative camera pose requested");
-    } else if (mode == "freeze" && W.size() <= 3) {
-      int64_t seconds = 10;
+    } else if ((mode == "freeze" || mode == "fly") && W.size() <= 3) {
+      int64_t seconds = mode == "fly" ? 30 : 10;
       if ((W.size() == 3 && !parse_i(W[2], seconds)) || seconds < 1 || seconds > 30) {
         out("photo", "freeze duration must be 1..30 seconds", true);
       } else if (rex::cvar::GetFlagByName("skipHash") == "true") {
         out("photo", "freeze unavailable with skipHash", true);
+      } else if (mode == "fly" && !pm::photo_focused.load()) {
+        out("photo", "interactive mode requires game window focus", true);
       } else if (!pm::Freeze().Start(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now(),
-                                     static_cast<int>(seconds))) {
+                                     static_cast<int>(seconds), mode == "fly")) {
         out("photo", "freeze requires a loaded world", true);
       } else {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze [1..30 seconds] | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo reset | photo off | photo status", true);
     }
     return true;
   }
@@ -1761,11 +1766,34 @@ inline void hold_paused(uint8_t* base, bool file_mode) {
   }
 }
 
+// Optional Windows F6 shortcut, not dependent on the console file transport.
+// Edge tracking also runs while disabled or unfocused, preventing a held key
+// from opening the mode on refocus or immediately after enabling.
+inline void poll_photo_key() {
+#ifdef _WIN32
+  namespace pm = fable2::photomode;
+  static bool previous = false;
+  const bool down = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
+  const bool edge = down && !previous;
+  previous = down;
+  if (!edge || !pm::photo_hotkeys.load() || !pm::photo_focused.load()) return;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+  if (pid != GetCurrentProcessId()) return;
+  const auto now = pm::FreezeSession::Clock::now();
+  const auto epoch = worldthread::LoadEpoch();
+  if (pm::Freeze().Get(epoch, now).generation) pm::Freeze().Stop();
+  else if (!S().paused && rex::cvar::GetFlagByName("skipHash") != "true")
+    pm::Freeze().Start(epoch, now, 30, true);
+#endif
+}
+
 // Called every frame from the MainRenderLoop hook, right after the F5 poll.
 inline void poll(PPCContext& ctx, uint8_t* base) {
   // Video letterboxing (fit-window) needs a per-frame tick; it does not
   // depend on the console being on.
   fable2::fitwindow::ui::TickVideo();
+  poll_photo_key();
   State& s = S();
   const bool file_mode = enabled();
   if (!file_mode && !s.active.load(std::memory_order_relaxed)) return;

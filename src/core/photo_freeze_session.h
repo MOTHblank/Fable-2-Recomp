@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
-#include "photo_camera_math.h"
+#include "photo_input_math.h"
 
 namespace fable2::photomode {
 class FreezeSession {
@@ -17,12 +17,13 @@ class FreezeSession {
     bool active = false;
     bool pose_enabled = false;
     Adjustment adjustment{};
+    bool interactive = false;
   };
 
-  bool Start(uint64_t epoch, Clock::time_point now, int seconds) {
+  bool Start(uint64_t epoch, Clock::time_point now, int seconds, bool interactive = false) {
     if (!epoch || seconds < 1 || seconds > 30) return false;
     std::lock_guard<std::mutex> lock(mu_);
-    request_ = {++generation_, epoch, now + std::chrono::seconds(seconds), 0, false};
+    request_ = {++generation_, epoch, now + std::chrono::seconds(seconds), 0, false, interactive, {}, interactive};
     return true;
   }
 
@@ -34,6 +35,18 @@ class FreezeSession {
     request_.pose_enabled = true;
     request_.adjustment = a;
     return true;
+  }
+
+  void Advance(uint64_t token, uint64_t epoch, Clock::time_point now, const Pad& pad, float dt) {
+    std::lock_guard<std::mutex> lock(mu_);
+    Expire(epoch, now);
+    if (request_.generation == token && token && request_.active && request_.interactive)
+      request_.adjustment = Move(request_.adjustment, pad, dt);
+  }
+
+  void StopInteractive() {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (request_.interactive) request_ = {};
   }
 
   void Stop() {
