@@ -14,6 +14,7 @@ inline std::mutex photo_input_mutex;
 inline InputGate photo_input_gate;
 inline RawMotion photo_raw{};
 inline std::atomic<bool> photo_raw_active{false};
+inline std::atomic<bool> photo_menu_active{false};
 
 // Pointer is owned by the app runtime; clear under the same lock before
 // shutdown. No guest call or guest buffer is needed for the host poll.
@@ -35,17 +36,24 @@ inline void SetRawRoute(bool enabled) {
   // photo_input_mutex here.
   rex::input::mnk::rex_set_host_camera_mouse(enabled);
 }
+inline void SetMenuRoute(bool enabled) {
+  std::lock_guard lock(photo_host_mutex);
+  enabled = enabled && photo_host && photo_focused.load();
+  if (photo_menu_active.exchange(enabled) != enabled)
+    rex::input::mnk::rex_set_host_camera_menu(enabled);
+}
 inline bool RoutePhotoMouse(float dx, float dy, bool reset) {
   std::lock_guard lock(photo_input_mutex);
   if (reset) photo_raw = {};
   if (!photo_raw_active.load()) return false;
-  if (!reset && photo_focused.load()) AccumulateRaw(photo_raw,dx,dy);
+  if (!reset && photo_focused.load() && !photo_menu_active.load()) AccumulateRaw(photo_raw,dx,dy);
   return true;
 }
 inline void SetPhotoFocus(bool focused) {
   photo_focused.store(focused);
   if (!focused) {
     Freeze().StopInteractive();
+    SetMenuRoute(false);
     SetRawRoute(false);
     photo_capture_pending.store(false);
     std::lock_guard lock(photo_input_mutex);
@@ -54,9 +62,12 @@ inline void SetPhotoFocus(bool focused) {
   }
 }
 inline void SyncPhotoInput() {
-  if (!photo_raw_active.load()) return;
+  if (!photo_raw_active.load() && !photo_menu_active.load()) return;
   const auto request = Freeze().Get(worldthread::LoadEpoch(), FreezeSession::Clock::now());
-  if (!request.active || !request.interactive || !photo_focused.load()) SetRawRoute(false);
+  if (!request.active || !request.interactive || !photo_focused.load()) {
+    SetMenuRoute(false);
+    SetRawRoute(false);
+  } else SetMenuRoute(request.menu.open);
 }
 inline bool PollPhotoPad(Pad& pad) {
   std::lock_guard lock(photo_host_mutex);
@@ -95,12 +106,15 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
   if (!photo_focused.load()) { Freeze().StopInteractive(); SetRawRoute(false); return; }
   photo_capture_pending.store(true);
   SetRawRoute(true);
+  const auto request = Freeze().Get(epoch,now);
+  SetMenuRoute(request.menu.open);
   Pad pad{};
   if (!PollPhotoPad(pad)) {
     // No input device or runtime: fail open rather than leaving the world
     // frozen and controls isolated. SDK always supplies the keyboard device
     // when enabled, including for keyboard-only players.
     Freeze().Cancel(generation);
+    SetMenuRoute(false);
     SetRawRoute(false);
     return;
   }
@@ -114,7 +128,8 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
     if (previously_armed && photo_input_gate.Armed(generation)) mouse = photo_raw;
     photo_raw = {};
   }
-  if (route.exit) { Freeze().Cancel(generation); SetRawRoute(false); return; }
+  if (route.exit) { Freeze().Cancel(generation); SyncPhotoInput(); return; }
   Freeze().Advance(generation,epoch,now,pad,dt,mouse);
+  SyncPhotoInput();
 }
 } // namespace fable2::photomode

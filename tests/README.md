@@ -67,7 +67,7 @@ with the SDK's user-0 merged pad. Left stick / mapped WASD move, right stick /
 raw relative mouse look, triggers move vertically (default Q/R), L3 boosts,
 Start / mapped Escape exits. Entry waits for neutral input; exit drains held
 input for at most 500 ms. Other guest users are untouched. `photo hotkeys on`
-enables the Windows F6 toggle for this run; F6 is reserved in the legacy map.
+enables the Windows F8 toggle for this run; F8 and F10 are reserved in the legacy map.
 Focus loss cancels interactive sessions, and stale pad samples stop movement.
 The existing console-only freeze remains available. The initial guest-poll implementation has been superseded by independent
 host polling below. It deliberately does not add a second host input driver. The input test exercises motion, deadzones, entry/exit,
@@ -83,3 +83,16 @@ The original guest lens fields are scoped to each camera call and restored
 with the camera pose. The native lens test covers masks, focus math, session
 reset, nonfinite mouse input and frame-rate-independent raw displacement.
 Full game rendering and SDK Windows builds still require local validation.
+
+The interactive native photo panel opens on entry. F8 (opt-in via
+`photo hotkeys on`) toggles the session; F10 or Back toggles the panel.
+F6 remains the SDK graphics-effects shortcut. D-pad/mapped arrows select
+and adjust; A activates; mouse +/- buttons edit values. Fly closes the panel
+and waits for neutral controls before movement resumes. HUD visibility is
+experimental: the upstream DrawGUI flag is scoped around the original render
+call and restored if the same loaded world remains valid. It does not yet
+hide world icons separately. The panel uses the existing ImGui font and host
+style; game fonts, icon assets and capture controls are future batches.
+Native menu tests exercise edge detection, navigation, settings, movement
+isolation, reset and stale generation rejection. Windows integration and the
+visual effect of HUD suppression require in-game testing.

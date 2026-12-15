@@ -48,6 +48,8 @@ int main() {
   auto r=session.Get(1,now);
   assert(r.interactive && r.pose_enabled);
   assert(session.Accept(r.generation,1,now,0x10000));
+  assert(session.MenuOpen(r.generation,1,now,false));
+  session.Advance(r.generation,1,now,{},0.1f);
   session.Advance(r.generation,1,now,forward,0.1f);
   assert(near(session.Get(1,now).adjustment.forward,0.4f));
   session.StopInteractive();
