@@ -48,4 +48,6 @@ clang++ -std=c++23 "%~dp0native\test_photo_grade.cpp" -o "%OUT%\photo-grade.exe"
 "%OUT%\photo-grade.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_photo_icon_codec.cpp" -o "%OUT%\photo-icon-codec.exe" || exit /b 1
 "%OUT%\photo-icon-codec.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_photo_shot_plan.cpp" -o "%OUT%\photo-shot-plan.exe" || exit /b 1
+"%OUT%\photo-shot-plan.exe" || exit /b 1
 exit /b 0

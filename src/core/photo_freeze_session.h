@@ -22,6 +22,7 @@ class FreezeSession {
     bool interactive = false;
     Lens lens{};
     Menu menu{};
+    ShotPlan shots{};
   };
 
   bool Start(uint64_t epoch, Clock::time_point now, int seconds, bool interactive = false) {
@@ -60,6 +61,35 @@ class FreezeSession {
     if (request_.generation!=token) return false;
     request_.menu.grade=grade;
     return true;
+  }
+  bool StartShot(uint64_t token,uint64_t epoch,Clock::time_point now,ShotSettings settings) {
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return false;
+    Expire(epoch,now);
+    if (!request_.active || !request_.interactive) return false;
+    if (!request_.shots.Start(now,request_.deadline,settings)) return false;
+    SetMenuOpen(request_.menu,false);
+    return true;
+  }
+  bool CancelShot(uint64_t token,uint64_t epoch,Clock::time_point now) {
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return false;
+    Expire(epoch,now);
+    if (!request_.active) return false;
+    request_.shots.Cancel(); return true;
+  }
+  uint64_t TakeShot(uint64_t token,uint64_t epoch,Clock::time_point now) {
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return 0;
+    Expire(epoch,now);
+    if (!request_.active || !request_.interactive) return 0;
+    return request_.shots.Take(now,request_.deadline);
+  }
+  bool FinishShot(uint64_t token,uint64_t serial,uint64_t epoch,Clock::time_point now,bool ok) {
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return false;
+    Expire(epoch,now);
+    return request_.active && request_.shots.Finish(serial,now,request_.deadline,ok);
   }
   bool MenuOpen(uint64_t token, uint64_t epoch, Clock::time_point now, bool open) {
     std::lock_guard lock(mu_);
@@ -102,9 +132,8 @@ class FreezeSession {
         !request_.interactive || !request_.menu.open) return false;
     if (static_cast<unsigned>(row) >= kRowCount) return false;
     request_.menu.selected = static_cast<unsigned>(row);
-    if (EditRow(request_.menu,request_.adjustment,request_.lens,row,direction)==MenuResult::Exit)
-      request_ = {};
-    return true;
+    const auto action=EditRow(request_.menu,request_.adjustment,request_.lens,row,direction);
+    return ApplyMenuAction(action,now);
   }
   void Advance(uint64_t token, uint64_t epoch, Clock::time_point now, const Pad& pad, float dt,
                RawMotion mouse = {}) {
@@ -114,6 +143,7 @@ class FreezeSession {
     if (request_.generation != token || !token || !request_.active || !request_.interactive) return;
     const auto nav = Navigate(request_.menu,request_.adjustment,request_.lens,pad);
     if (nav.exit) { request_ = {}; return; }
+    if (nav.action!=MenuResult::None) { ApplyMenuAction(nav.action,now); return; }
     if (!nav.consume) request_.adjustment = Move(request_.adjustment,pad,dt,mouse);
   }
 
@@ -155,6 +185,15 @@ class FreezeSession {
   }
 
  private:
+  bool ApplyMenuAction(MenuResult action,Clock::time_point now) {
+    if (action==MenuResult::Exit) { request_={}; return true; }
+    if (action==MenuResult::CancelShot) { request_.shots.Cancel(); return true; }
+    if (action==MenuResult::Capture) {
+      if (!request_.shots.Start(now,request_.deadline,request_.menu.shot)) return false;
+      SetMenuOpen(request_.menu,false);
+    }
+    return true;
+  }
   void Expire(uint64_t epoch, Clock::time_point now) {
     if (request_.epoch != epoch || now >= request_.deadline) request_ = {};
   }

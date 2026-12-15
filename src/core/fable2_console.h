@@ -623,6 +623,24 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
           mode=="hud"?pm::Freeze().SetHud(req.generation,epoch,now,W[2]=="on"):
           pm::Freeze().SetWorldIcons(req.generation,epoch,now,W[2]=="on");
       out("photo",ok?"setting updated":"no compatible photo session",!ok);
+    } else if (mode=="shot" && (W.size()==2 || W.size()==3 || W.size()==5)) {
+      const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
+      const auto req=pm::Freeze().Get(epoch,now);
+      if (W.size()==3 && W[2]=="cancel") {
+        out("photo",pm::Freeze().CancelShot(req.generation,epoch,now)?"capture cancelled":"no active session");
+      } else {
+        auto settings=req.menu.shot;
+        bool valid=W.size()==2;
+        if (W.size()==5) {
+          int64_t delay=0,count=0,interval=0;
+          valid=parse_i(W[2],delay)&&parse_i(W[3],count)&&parse_i(W[4],interval)&&
+              delay>=0&&delay<=10&&count>=1&&count<=5&&interval>=500&&interval<=2000;
+          if (valid) settings={int(delay),int(count),int(interval)};
+        }
+        if (!valid) out("photo","usage: photo shot [delay 0..10, count 1..5, interval 500..2000 ms] or photo shot cancel",true);
+        else if (!pm::Freeze().StartShot(req.generation,epoch,now,settings)) out("photo","no active interactive session, capture pending, or insufficient time",true);
+        else out("photo","capture queued");
+      }
     } else if (mode == "grade" && W.size()==9) {
       pm::Grade grade{};
       int64_t preset=0;
@@ -696,7 +714,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth> | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth> | photo shot [delay count interval_ms]/cancel | photo reset | photo off | photo status", true);
     }
     return true;
   }
@@ -1820,20 +1838,25 @@ inline void poll_photo_key() {
 #ifdef _WIN32
   namespace pm = fable2::photomode;
   static bool previous = false;
-  static bool previous_menu = false;
+  static bool previous_menu = false, previous_shot = false;
   const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
   const bool menu_down = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
   const bool edge = down && !previous;
   const bool menu_edge = menu_down && !previous_menu;
+  const bool shot_down=(GetAsyncKeyState(VK_F12)&0x8000)!=0;
+  const bool shot_edge=shot_down&&!previous_shot;
+  previous_shot=shot_down;
   previous = down;
   previous_menu = menu_down;
-  if ((!edge && !menu_edge) || !pm::photo_focused.load()) return;
+  if ((!edge && !menu_edge && !shot_edge) || !pm::photo_focused.load()) return;
   DWORD pid = 0;
   GetWindowThreadProcessId(GetForegroundWindow(), &pid);
   if (pid != GetCurrentProcessId()) return;
   const auto now = pm::FreezeSession::Clock::now();
   const auto epoch = worldthread::LoadEpoch();
   const auto req = pm::Freeze().Get(epoch,now);
+  if (shot_edge && req.active && req.interactive)
+    pm::Freeze().StartShot(req.generation,epoch,now,req.menu.shot);
   if (menu_edge && req.active && req.interactive)
     pm::Freeze().MenuOpen(req.generation,epoch,now,!req.menu.open);
   if (!edge || !pm::photo_hotkeys.load()) return;

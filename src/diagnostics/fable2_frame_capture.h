@@ -66,8 +66,8 @@ struct Result {
 // `presenter` is the renderer presenter attached to the game window (either
 // the D3D12 or Vulkan presenter). Pass nullptr to report "no presenter". The
 // call blocks until the GPU readback completes (well under a second).
-inline Result CaptureGuestOutputToPng(rex::ui::Presenter* presenter,
-                                      const std::string& utf8_path) {
+inline Result CaptureGuestOutputToPath(rex::ui::Presenter* presenter,
+                                      const std::filesystem::path& out, bool exclusive=false) {
   Result r;
   auto fail = [&](std::string err) -> Result {
     r.ok = false;
@@ -81,10 +81,16 @@ inline Result CaptureGuestOutputToPng(rex::ui::Presenter* presenter,
   rex::ui::RawImage image;
   if (!presenter->CaptureGuestOutput(image) || image.data.empty())
     return fail("could not read the game's rendered frame (no frame captured yet)");
+  if (image.width>8192 || image.height>8192 || uint64_t(image.width)*image.height>16777216u)
+    return fail("captured frame exceeds photo size limit");
   const int w = static_cast<int>(image.width);
   const int h = static_cast<int>(image.height);
   if (w < 4 || h < 4)
     return fail("captured frame is empty or too small");
+  const size_t row_bytes=size_t(w)*4;
+  if (image.stride<row_bytes || image.data.size()<row_bytes ||
+      size_t(h-1)>(image.data.size()-row_bytes)/image.stride)
+    return fail("invalid captured frame stride or data length");
 
   // 1) Convert R8G8B8X8 (stride = width*4) to 24-bit RGB.
   std::vector<uint8_t> rgb(static_cast<size_t>(w) * static_cast<size_t>(h) * 3);
@@ -99,12 +105,12 @@ inline Result CaptureGuestOutputToPng(rex::ui::Presenter* presenter,
   }
 
   // 2) Encode + save the PNG.
-  if (!detail::WritePngRgb(utf8_path, w, h, rgb.data()))
+  if (!detail::WritePngRgb(out, w, h, rgb.data(),exclusive))
     return fail("could not write the PNG file");
 
   std::error_code ec;
-  const std::filesystem::path out(utf8_path);
-  r.bytes = std::filesystem::file_size(out, ec);
+  const auto bytes=std::filesystem::file_size(out,ec);
+  r.bytes=ec?0:static_cast<int64_t>(bytes);
 
   // 3) Brightness diagnostic (catch a black/empty capture).
   uint64_t luma_sum = 0;
@@ -121,6 +127,10 @@ inline Result CaptureGuestOutputToPng(rex::ui::Presenter* presenter,
   r.width = w;
   r.height = h;
   return r;
+}
+
+inline Result CaptureGuestOutputToPng(rex::ui::Presenter* presenter,const std::string& utf8_path) {
+  return CaptureGuestOutputToPath(presenter,std::filesystem::u8path(utf8_path));
 }
 
 }  // namespace fable2::framecapture
