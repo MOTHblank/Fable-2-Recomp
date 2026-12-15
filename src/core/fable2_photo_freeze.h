@@ -269,20 +269,42 @@ inline bool Resolve(rex::memory::Memory& mem,Identity& id) {
       freeze_detail::Field(mem,id.timing,4,probe) &&
       freeze_detail::Field(mem,id.output,0,probe);
 }
+inline bool CanSetTime(rex::memory::Memory& mem,uint8_t* base,const Identity& id) {
+  return id.timing<=UINT32_MAX-7u && freeze_detail::Writable(mem,id.timing+4u) &&
+      Mapped(base,0x8249A790u);
+}
 inline bool CanRebuild(rex::memory::Memory& mem,uint8_t* base,const Identity& id) {
   uint32_t flags=0;
   return freeze_detail::Field(mem,id.manager,68,flags) && ((flags>>8)&255u)==0 &&
-      Mapped(base,0x8249A790u) && Mapped(base,0x822BD510u) && Mapped(base,0x8218EB30u);
+      Mapped(base,0x822BD510u) && Mapped(base,0x8218EB30u);
 }
-inline void Rebuild(PPCContext& ctx,uint8_t* base,const Identity& id) {
+inline bool Matches(rex::memory::Memory& mem,uint64_t epoch,const Identity& id) {
+  Identity current{};
+  return epoch==worldthread::LoadEpoch() &&
+      mouselook::memory_ref().load(std::memory_order_acquire)==&mem &&
+      Resolve(mem,current) && id.world==current.world &&
+      id.timing==current.timing && id.manager==current.manager;
+}
+inline bool Rebuild(rex::memory::Memory& mem,PPCContext& ctx,uint8_t* base,
+                    const Identity& id,uint64_t epoch) {
+  if (!Matches(mem,epoch,id) || !CanRebuild(mem,base,id)) return false;
+  auto* light=Mapped(base,0x822BD510u); auto* theme=Mapped(base,0x8218EB30u);
+  if (!light || !theme) return false;
   PPCContext scratch=ctx; scratch.r3.u64=id.manager;
-  Mapped(base,0x822BD510u)(scratch,base);
+  light(scratch,base);
+  if (!Matches(mem,epoch,id)) return false;
   scratch=ctx; scratch.r3.u64=id.manager;
-  Mapped(base,0x8218EB30u)(scratch,base);
+  theme(scratch,base);
+  return Matches(mem,epoch,id);
 }
-inline void SetTime(PPCContext& ctx,uint8_t* base,const Identity& id,float value) {
+inline bool SetTime(rex::memory::Memory& mem,PPCContext& ctx,uint8_t* base,
+                    const Identity& id,uint64_t epoch,float value) {
+  if (!ValidTime(value) || !Matches(mem,epoch,id) || !CanSetTime(mem,base,id)) return false;
+  auto* setter=Mapped(base,0x8249A790u);
+  if (!setter) return false;
   PPCContext scratch=ctx; scratch.r3.u64=id.timing; scratch.f1.f64=value;
-  Mapped(base,0x8249A790u)(scratch,base);
+  setter(scratch,base);
+  return Matches(mem,epoch,id);
 }
 struct Lease {
   uint64_t epoch=0,generation=0;
@@ -316,10 +338,11 @@ inline void RestoreTime(Lease& l,PPCContext& ctx,uint8_t* base,const Identity& c
   if (!l.time.owned) return;
   uint32_t cur=0,value=0;
   if (freeze_detail::Field(*l.mem,current.timing,4,cur) &&
-      CanRebuild(*l.mem,base,current) && l.time.Restore(cur,value) &&
+      CanSetTime(*l.mem,base,current) && l.time.Restore(cur,value) &&
       ValidTime(std::bit_cast<float>(value))) {
-    SetTime(ctx,base,current,std::bit_cast<float>(value));
-    Rebuild(ctx,base,current);
+    // Restoring the clock must not depend on the theme manager being ready.
+    if (SetTime(*l.mem,ctx,base,current,l.epoch,std::bit_cast<float>(value)))
+      Rebuild(*l.mem,ctx,base,current,l.epoch);
   }
   l.time={}; l.applied_minutes=-1;
 }
@@ -351,13 +374,18 @@ inline void ApplyPhotoEnvironment(PPCContext& ctx,uint8_t* base,
   const auto& settings=request.menu.environment;
   auto* mem=mouselook::memory_ref().load(std::memory_order_acquire);
   Identity current{};
-  if (!request.active || !ValidEnvironment(settings) || !mem ||
+  const bool neutral=settings.minutes==-1 &&
+      std::all_of(settings.factors.begin(),settings.factors.end(),[](float f){return f==1;});
+  if (neutral || !request.active || !ValidEnvironment(settings) || !mem ||
       request.epoch!=worldthread::LoadEpoch() || !Resolve(*mem,current)) {
     RestoreLocked(ctx,base); return;
   }
   if (lease.generation!=request.generation || lease.epoch!=request.epoch ||
       lease.mem!=mem || !SameWorld(lease,current)) {
     RestoreLocked(ctx,base);
+    if (request.epoch!=worldthread::LoadEpoch() ||
+        mouselook::memory_ref().load(std::memory_order_acquire)!=mem ||
+        !Resolve(*mem,current)) return;
     lease.epoch=request.epoch; lease.generation=request.generation;
     lease.mem=mem; lease.id=current;
   }
@@ -375,13 +403,20 @@ inline void ApplyPhotoEnvironment(PPCContext& ctx,uint8_t* base,
     RestoreTheme(lease,current);
     if (settings.minutes<0) {
       RestoreTime(lease,ctx,base,current);
-    } else if (readable && CanRebuild(*mem,base,current)) {
+    } else if (readable && CanSetTime(*mem,base,current) && CanRebuild(*mem,base,current)) {
       const auto original=lease.time.owned?lease.time.original:time_word;
-      SetTime(ctx,base,current,float(settings.minutes)/1440.0f);
-      uint32_t after=0;
-      if (freeze_detail::Field(*mem,current.timing,4,after) && ValidTime(std::bit_cast<float>(after))) {
-        lease.time={true,original,after}; lease.applied_minutes=settings.minutes;
-        Rebuild(ctx,base,current);
+      if (SetTime(*mem,ctx,base,current,request.epoch,float(settings.minutes)/1440.0f)) {
+        uint32_t after=0;
+        if (freeze_detail::Field(*mem,current.timing,4,after) && ValidTime(std::bit_cast<float>(after))) {
+          lease.time={true,original,after}; lease.applied_minutes=settings.minutes;
+          Rebuild(*mem,ctx,base,current,request.epoch);
+        } else {
+          // The setter did not produce a readable normalized clock. Restore
+          // the known original immediately if the object is still the same.
+          if (SetTime(*mem,ctx,base,current,request.epoch,std::bit_cast<float>(original)))
+            Rebuild(*mem,ctx,base,current,request.epoch);
+          lease.time={}; lease.applied_minutes=-1;
+        }
       }
     }
     Identity rebuilt{};
@@ -433,6 +468,9 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
   const auto accepted=Freeze().Get(epoch,FreezeSession::Clock::now());
   if (accepted.generation!=request.generation || !accepted.active) return false;
   ApplyPhotoEnvironment(ctx,base,accepted);
+  if (epoch!=worldthread::LoadEpoch() ||
+      mouselook::memory_ref().load(std::memory_order_acquire)!=mem ||
+      !freeze_detail::Field(*mem,cameras,0,probe)) return fail();
   scratch.r3.u64 = cameras;
   const freeze_detail::CameraPass pass(request.generation);
   freeze_detail::Call(scratch, base, 0x821B9320u);

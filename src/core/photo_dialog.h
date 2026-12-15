@@ -173,6 +173,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       ImGui::Separator();
       if (req.expression.Busy()) ImGui::TextWrapped("Expression preview: %s",req.expression.Thaw()?"world temporarily running":"waiting for world Lua");
       ImGui::TextWrapped("Expressions must already be learned; the world advances briefly while posing.");
+      ImGui::TextWrapped("Environment preview is experimental; weather scales existing effects. Time requires the mapped guest clock and theme functions.");
       ImGui::TextWrapped("F12 / X: capture. Guides and host UI are not included in PNGs.");
       const auto folder=Utf8Path(folder_);
       ImGui::TextWrapped("Photos: %s",folder.c_str());

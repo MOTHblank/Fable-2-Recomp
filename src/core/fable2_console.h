@@ -1643,6 +1643,7 @@ inline void start_pump(PPCContext& /*ctx*/, uint8_t* /*base*/) {
 enum class ScriptResult { Refused, Invoked, Uncertain };
 
 inline ScriptResult run_world_script(PPCContext& ctx, uint8_t* base, const char* path) {
+  fable2::photomode::RestorePhotoEnvironment(ctx,base);
   const PPCContext saved = ctx;
   ScriptResult result = ScriptResult::Uncertain;
   try {
@@ -1716,10 +1717,10 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
         // Uncertain dispatch remains in flight until the real acknowledgement.
       }
     }
-    f5lua::poll_world(ctx, base);
+    f5lua::poll_world(ctx, base, &fable2::photomode::RestorePhotoEnvironment);
   } else if (!s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0) {
     // F5 works independently of the developer console transport.
-    f5lua::poll_world(ctx, base);
+    f5lua::poll_world(ctx, base, &fable2::photomode::RestorePhotoEnvironment);
   }
 }
 
