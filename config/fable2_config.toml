@@ -210,3 +210,9 @@ hotfunc_yield_every = 4
 # replace game-content files while the game is running.
 # Default: true
 native_mapped_game_reads = true
+
+# Prefer the highest-performance CPU class on single-group hybrid Windows
+# systems. Restricts the existing process affinity mask at startup; may
+# reduce throughput in highly parallel workloads. Restart to apply.
+# Default: false (leave OS scheduling unchanged). No effect on Linux.
+prefer_performance_cores = false

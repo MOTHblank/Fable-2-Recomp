@@ -26,4 +26,6 @@ clang++ -std=c++23 "%~dp0native\test_world_thread.cpp" -o "%OUT%\world-thread.ex
 "%OUT%\world-thread.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_frame_time_window.cpp" -o "%OUT%\frame-time-window.exe" || exit /b 1
 "%OUT%\frame-time-window.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_performance_core_mask.cpp" -o "%OUT%\performance-core-mask.exe" || exit /b 1
+"%OUT%\performance-core-mask.exe" || exit /b 1
 exit /b 0

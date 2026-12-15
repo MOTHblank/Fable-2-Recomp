@@ -244,6 +244,12 @@ hotfunc_yield_every = 4
 # replace game-content files while the game is running.
 # Default: true
 native_mapped_game_reads = true
+
+# Prefer the highest-performance CPU class on single-group hybrid Windows
+# systems. Restricts the existing process affinity mask at startup; may
+# reduce throughput in highly parallel workloads. Restart to apply.
+# Default: false (leave OS scheduling unchanged). No effect on Linux.
+prefer_performance_cores = false
 )TOML_EOF";
 
 std::string_view TypeName(toml::node_type t) {
@@ -433,6 +439,9 @@ bool Load(const std::filesystem::path& path) {
     values.native_mapped_game_reads = Read<bool>(
         perf_table, "perf", "native_mapped_game_reads", "boolean",
         values.native_mapped_game_reads);
+    values.prefer_performance_cores = Read<bool>(
+        perf_table, "perf", "prefer_performance_cores", "boolean",
+        values.prefer_performance_cores);
   }
 
   g_values = values;

@@ -140,6 +140,8 @@ struct Values {
   // Map immutable game:/d: host files and serve guest reads from the OS page
   // cache via memcpy instead of one host file syscall per read.
   bool native_mapped_game_reads = true;
+  // Optional Windows hybrid-CPU affinity restriction at startup.
+  bool prefer_performance_cores = false;
 };
 
 // Load the config from `path`.
