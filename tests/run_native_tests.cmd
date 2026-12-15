@@ -56,4 +56,6 @@ clang++ -std=c++23 "%~dp0native\test_photo_environment.cpp" -o "%OUT%\photo-envi
 "%OUT%\photo-environment.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_photo_preview_math.cpp" -o "%OUT%\photo-preview.exe" || exit /b 1
 "%OUT%\photo-preview.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_photo_shortcut.cpp" -o "%OUT%\photo-shortcut.exe" || exit /b 1
+"%OUT%\photo-shortcut.exe" || exit /b 1
 exit /b 0

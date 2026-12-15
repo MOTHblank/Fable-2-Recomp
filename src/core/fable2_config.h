@@ -155,6 +155,8 @@ struct Values {
   bool prefer_performance_cores = false;
   // Retain the per-frame GPU memory refresh safety net until validated.
   bool refresh_gpu_memory_each_frame = true;
+  // [photo_mode] Opt-in merged host pad shortcut; Off by default.
+  std::string photo_gamepad_toggle{"Off"};
 };
 
 // Load the config from `path`.

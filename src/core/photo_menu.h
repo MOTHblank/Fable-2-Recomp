@@ -9,12 +9,12 @@
 #include "photo_preview_math.h"
 #include <array>
 namespace fable2::photomode {
-enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Warmth, Tint, TimeOfDay, Bloom, BloomThreshold, SunBeams, Overlay, Fog, GroundMist, Rain, Snow, Stars, MoonGlare, SunDisc, Guide, Cinema, Delay, Burst, Interval, Expression, ExpressionHold, PlayExpression, Capture, CancelShot, Reset, Fly, Exit, Count };
+enum class Row : unsigned { Fov, Dof, Focus, Range, Falloff, Strength, Roll, Hud, WorldIcons, Filter, FilterStrength, Exposure, Saturation, Contrast, Gamma, Brightness, Warmth, Tint, TimeOfDay, Bloom, BloomThreshold, SunBeams, Overlay, Fog, GroundMist, Rain, Snow, Stars, MoonGlare, SunDisc, Guide, Cinema, Delay, Burst, Interval, Expression, ExpressionHold, PlayExpression, Capture, CancelShot, Reset, Fly, Exit, Count };
 inline constexpr unsigned kRowCount = static_cast<unsigned>(Row::Count);
 inline constexpr std::array<const char*,kRowCount> kRowLabels{
   "Field of view", "Depth of field", "Focus distance", "Focus range",
   "Focus falloff", "Blur strength", "Camera roll", "Game HUD", "World markers",
-  "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Warmth", "Tint",
+  "Filter", "Filter strength", "Exposure", "Saturation", "Contrast", "Gamma", "Brightness", "Warmth", "Tint",
   "Time of day", "Bloom", "Bloom threshold", "Sun beams", "Overlay", "Fog", "Ground mist", "Rain", "Snow", "Stars", "Moon glare", "Sun disc",
   "Composition guide", "Cinema bars", "Timer (seconds)", "Burst count", "Burst interval",
   "Hero expression", "Expression hold", "Play expression",
@@ -61,6 +61,7 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::Saturation: m.grade.saturation=std::clamp(m.grade.saturation+d*0.1f,0.0f,2.0f); break;
     case Row::Contrast: m.grade.contrast=std::clamp(m.grade.contrast+d*0.1f,0.25f,2.0f); break;
     case Row::Gamma: m.grade.gamma=std::clamp(m.grade.gamma+d*0.1f,0.25f,3.0f); break;
+    case Row::Brightness: m.grade.brightness=std::clamp((std::round(m.grade.brightness*20)+d)/20,0.4f,2.5f); break;
     case Row::Warmth: m.grade.warmth=std::clamp(m.grade.warmth+d*0.1f,-1.0f,1.0f); break;
     case Row::Tint: m.grade.tint=std::clamp(m.grade.tint+d*0.1f,-1.0f,1.0f); break;
     case Row::TimeOfDay: m.environment.minutes=StepTime(m.environment.minutes,direction); break;

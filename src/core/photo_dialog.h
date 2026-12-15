@@ -128,6 +128,7 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
           case Row::Exposure: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.exposure); break;
           case Row::Saturation: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.saturation); break;
           case Row::Contrast: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.contrast); break;
+          case Row::Brightness: std::snprintf(value,sizeof value,"%.2fx",req.menu.grade.brightness); break;
           case Row::Gamma: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.gamma); break;
           case Row::Tint: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.tint); break;
           case Row::Warmth: std::snprintf(value,sizeof value,"%.2f",req.menu.grade.warmth); break;
@@ -179,6 +180,16 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       ImGui::TextWrapped("F12 / X: capture. Guides, cinema bars and host UI are not included in PNGs.");
       const auto folder=Utf8Path(folder_);
       ImGui::TextWrapped("Photos: %s",folder.c_str());
+      const auto shortcut=PhotoShortcutLabel();
+      ImGui::Text("Controller shortcut: %s (this run)",shortcut.c_str());
+      if (PhotoShortcutRecording()) {
+        ImGui::TextWrapped("Release controls, then hold Guide or two of L3/R3/LB/RB for 350 ms. Timeout: 8 seconds.");
+        if (ImGui::SmallButton("Cancel recording")) CancelPhotoShortcutRecording();
+      } else {
+        if (ImGui::SmallButton("Record shortcut")) RecordPhotoShortcut(req.generation);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Disable shortcut")) ConfigurePhotoShortcut("Off");
+      }
 #ifdef _WIN32
       if (ImGui::SmallButton("Open screenshots folder")) {
         std::error_code ec;

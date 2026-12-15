@@ -613,6 +613,18 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
     } else if (mode == "hotkeys" && W.size() == 3 && (W[2] == "on" || W[2] == "off")) {
       pm::photo_hotkeys.store(W[2] == "on");
       out("photo", W[2] == "on" ? "F8 toggle enabled for this run" : "F8 toggle disabled");
+    } else if (mode=="shortcut" && W.size()>=2) {
+      if (W.size()==2) out("photo","controller shortcut: "+pm::PhotoShortcutLabel());
+      else if (W.size()==3 && W[2]=="record") {
+        const auto req=pm::Freeze().Get(worldthread::LoadEpoch(),pm::FreezeSession::Clock::now());
+        const bool ok=req.active && req.interactive && pm::RecordPhotoShortcut(req.generation);
+        out("photo",ok?"release controls, then hold chord for 350 ms":"active interactive session required",!ok);
+      } else {
+        std::string chord=W[2];
+        for (size_t i=3;i<W.size();++i) chord+=" "+W[i];
+        const bool ok=pm::ConfigurePhotoShortcut(chord);
+        out("photo",ok?"controller shortcut: "+pm::PhotoShortcutLabel()+" (this run)":"use Off, Guide or two of L3/R3/LB/RB joined by +",!ok);
+      }
     } else if (mode == "status" && W.size() <= 2) {
       const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
       out("photo", state.active ? (state.interactive ? "interactive photo mode active" : "camera-only freeze active") :
@@ -667,12 +679,12 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         else if (!pm::Freeze().StartShot(req.generation,epoch,now,settings)) out("photo","no active interactive session, capture pending, or insufficient time",true);
         else out("photo","capture queued");
       }
-    } else if (mode == "grade" && (W.size()==9 || W.size()==10)) {
+    } else if (mode == "grade" && (W.size()==9 || W.size()==10 || W.size()==11)) {
       pm::Grade grade{};
       int64_t preset=0;
       bool valid=parse_i(W[2],preset) && preset>=0 && preset<static_cast<int64_t>(pm::kFilters.size());
       grade.preset=static_cast<unsigned>(preset);
-      float* values[]={&grade.strength,&grade.exposure,&grade.saturation,&grade.contrast,&grade.gamma,&grade.warmth,&grade.tint};
+      float* values[]={&grade.strength,&grade.exposure,&grade.saturation,&grade.contrast,&grade.gamma,&grade.warmth,&grade.tint,&grade.brightness};
       for (size_t i=0;i<W.size()-3&&valid;++i) {
         double value=0;
         valid=parse_f(W[i+3],value)&&std::isfinite(value)&&std::abs(value)<=4;
@@ -680,7 +692,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
       }
       const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
       const auto req=pm::Freeze().Get(epoch,now);
-      if (!valid || !pm::ValidGrade(grade)) out("photo","invalid grade; preset 0..20, strength exposure saturation contrast gamma warmth [tint]",true);
+      if (!valid || !pm::ValidGrade(grade)) out("photo","invalid grade; preset 0..20, strength exposure saturation contrast gamma warmth [tint [brightness]]",true);
       else if (!pm::Freeze().SetGrade(req.generation,epoch,now,grade)) out("photo","request freeze first",true);
       else out("photo","color grade requested (requires compatible GPU compute path)");
     } else if (mode == "lens") {
@@ -740,7 +752,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth [tint]> | photo time <hour|game> | photo environment <channel factor> | photo expression <index hold_ms> | photo shot [delay count interval_ms]/cancel | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo shortcut [Off|Guide|L3+R3|record] | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth [tint [brightness]]> | photo time <hour|game> | photo environment <channel factor> | photo expression <index hold_ms> | photo shot [delay count interval_ms]/cancel | photo reset | photo off | photo status", true);
     }
     return true;
   }
@@ -1909,19 +1921,22 @@ inline void poll_photo_key() {
   previous_shot=shot_down;
   previous = down;
   previous_menu = menu_down;
-  if ((!edge && !menu_edge && !shot_edge) || !pm::photo_focused.load()) return;
   DWORD pid = 0;
   GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-  if (pid != GetCurrentProcessId()) return;
+  const bool focused=pid==GetCurrentProcessId() && pm::photo_focused.load();
   const auto now = pm::FreezeSession::Clock::now();
   const auto epoch = worldthread::LoadEpoch();
   const auto req = pm::Freeze().Get(epoch,now);
+  const bool allowed=focused && epoch && !S().paused && rex::cvar::GetFlagByName("skipHash") != "true" && (!req.generation || req.interactive);
+  const bool controller_edge=pm::PollPhotoShortcut(allowed,req.active && req.interactive ? req.generation : 0);
+  if (!focused || (!edge && !menu_edge && !shot_edge && !controller_edge)) return;
   if (shot_edge && req.active && req.interactive)
     pm::Freeze().StartShot(req.generation,epoch,now,req.menu.shot);
   if (menu_edge && req.active && req.interactive)
     pm::Freeze().MenuOpen(req.generation,epoch,now,!req.menu.open);
-  if (!edge || !pm::photo_hotkeys.load()) return;
-  if (req.generation) pm::Freeze().Stop();
+  if (!controller_edge && (!edge || !pm::photo_hotkeys.load())) return;
+  if (controller_edge && req.generation && !req.interactive) return;
+  if (req.generation) pm::Freeze().Cancel(req.generation);
   else if (!S().paused && rex::cvar::GetFlagByName("skipHash") != "true")
     pm::Freeze().Start(epoch, now, 30, true);
 #endif
