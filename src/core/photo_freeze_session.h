@@ -54,6 +54,14 @@ class FreezeSession {
     return true;
   }
 
+  bool SetEnvironment(uint64_t token,uint64_t epoch,Clock::time_point now,const Environment& e) {
+    if (!ValidEnvironment(e)) return false;
+    std::lock_guard lock(mu_);
+    if (!token || request_.generation!=token) return false;
+    Expire(epoch,now);
+    if (request_.generation!=token) return false;
+    request_.menu.environment=e; return true;
+  }
   bool SetGrade(uint64_t token, uint64_t epoch, Clock::time_point now, const Grade& grade) {
     if (!ValidGrade(grade)) return false;
     std::lock_guard lock(mu_);

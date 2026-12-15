@@ -625,6 +625,22 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
           mode=="hud"?pm::Freeze().SetHud(req.generation,epoch,now,W[2]=="on"):
           pm::Freeze().SetWorldIcons(req.generation,epoch,now,W[2]=="on");
       out("photo",ok?"setting updated":"no compatible photo session",!ok);
+    } else if (mode=="time" && W.size()==3) {
+      const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
+      const auto req=pm::Freeze().Get(epoch,now); auto env=req.menu.environment;
+      double hour=0;
+      const bool valid=W[2]=="game" || (parse_f(W[2],hour)&&std::isfinite(hour)&&hour>=0&&hour<24);
+      if (valid) env.minutes=W[2]=="game"?-1:static_cast<int>(hour*60);
+      if (!valid || !pm::Freeze().SetEnvironment(req.generation,epoch,now,env)) out("photo","usage: photo time <hour 0..<24|game> (active freeze required)",true);
+      else out("photo","time preview requested (requires mapped guest functions)");
+    } else if (mode=="environment" && W.size()==4) {
+      const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
+      const auto req=pm::Freeze().Get(epoch,now); auto env=req.menu.environment;
+      int64_t index=0; double factor=0;
+      const bool valid=parse_i(W[2],index)&&index>=0&&index<static_cast<int64_t>(pm::kEnvironmentCount)&&parse_f(W[3],factor)&&std::isfinite(factor)&&factor>=0&&factor<=3;
+      if (valid) env.factors[static_cast<size_t>(index)]=static_cast<float>(factor);
+      if (!valid || !pm::Freeze().SetEnvironment(req.generation,epoch,now,env)) out("photo","usage: photo environment <channel 0..10> <factor 0..3>",true);
+      else out("photo","environment multiplier requested");
     } else if (mode=="expression" && W.size()==4) {
       int64_t index=0,hold=0;
       const auto now=pm::FreezeSession::Clock::now(); const auto epoch=worldthread::LoadEpoch();
@@ -724,7 +740,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth [tint]> | photo expression <index hold_ms> | photo shot [delay count interval_ms]/cancel | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo menu/hud/icons on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo grade <preset strength exposure saturation contrast gamma warmth [tint]> | photo time <hour|game> | photo environment <channel factor> | photo expression <index hold_ms> | photo shot [delay count interval_ms]/cancel | photo reset | photo off | photo status", true);
     }
     return true;
   }
@@ -1627,6 +1643,7 @@ inline void start_pump(PPCContext& /*ctx*/, uint8_t* /*base*/) {
 enum class ScriptResult { Refused, Invoked, Uncertain };
 
 inline ScriptResult run_world_script(PPCContext& ctx, uint8_t* base, const char* path) {
+  fable2::photomode::RestorePhotoEnvironment(ctx,base);
   const PPCContext saved = ctx;
   ScriptResult result = ScriptResult::Uncertain;
   try {
@@ -1700,10 +1717,10 @@ inline void service_world_thread(PPCContext& ctx, uint8_t* base) {
         // Uncertain dispatch remains in flight until the real acknowledgement.
       }
     }
-    f5lua::poll_world(ctx, base);
+    f5lua::poll_world(ctx, base, &fable2::photomode::RestorePhotoEnvironment);
   } else if (!s.pump_install_wanted.load() && s.pump_started_epoch.load() == 0) {
     // F5 works independently of the developer console transport.
-    f5lua::poll_world(ctx, base);
+    f5lua::poll_world(ctx, base, &fable2::photomode::RestorePhotoEnvironment);
   }
 }
 
@@ -2092,6 +2109,12 @@ inline void poll(PPCContext& ctx, uint8_t* base) {
 extern "C" void GameWorldState_Update_821D43D8(PPCContext& ctx, uint8_t* base) {
   if (!fable2::worldthread::InService()) {
     const fable2::worldthread::ServiceScope service;
+    // Restore before any normal simulation or planned Lua dispatch.
+    const auto before=fable2::photomode::Freeze().Get(fable2::worldthread::LoadEpoch(),fable2::photomode::FreezeSession::Clock::now());
+    auto& pre=fable2::console::S();
+    if (!before.active || before.expression.Busy() || pre.step_wanted.load() ||
+        pre.pump_install_wanted.load() || pre.pump_started_epoch.load() || fable2::f5lua::g_f5_pending.load())
+      fable2::photomode::RestorePhotoEnvironment(ctx,base);
     fable2::console::service_world_thread(ctx, base);
     // Never suppress a world update while a Lua dispatch is unacknowledged.
     auto& s = fable2::console::S();
@@ -2113,6 +2136,7 @@ extern "C" void GameWorldState_Update_821D43D8(PPCContext& ctx, uint8_t* base) {
       fable2::photomode::Freeze().StopInteractive();
       fable2::photomode::SyncPhotoInput();
     }
+    fable2::photomode::RestorePhotoEnvironment(ctx,base);
   }
   __imp__GameWorldState_Update_821D43D8(ctx, base);
 }

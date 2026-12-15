@@ -158,3 +158,17 @@ request is skipped. Screenshot scheduling is blocked during preview.
 The normal world and NPCs advance while an expression plays; no simulation
 rollback or exact animation-frame scrubbing is promised. Requires live game
 validation of Lua availability, animation behavior and camera transitions.
+
+Experimental photo environment: time in 30-minute menu steps (or decimal
+hours via `photo time 17.5`), `photo time game` restores the game clock.
+Eleven lighting/weather multipliers affect 14 upstream theme slots, with
+`photo environment <channel 0..10> <factor 0..3>` using the menu order.
+Weather controls scale existing effects, not spawn new weather. Reset,
+exit, expiry or normal simulation restores owned words if the same loaded
+world and object still exist and the values have not been replaced by the
+engine. Time setter and theme rebuild require all three mapped guest
+functions; missing functions are not called. These addresses and theme
+layout come from upstream #169; real XEX/game testing is necessary. No
+changes to save progression are intended, but game-side timing effects
+cannot be validated in a standalone test. Do not use in an important save
+until runtime restoration is verified.

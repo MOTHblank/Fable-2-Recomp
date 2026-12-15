@@ -4253,3 +4253,15 @@ labels = [0x8320ACCC, 0x83209A34, 0x83209A34, 0x83209A34, 0x83209A34, 0x83209A34
 address = 0x8320B1EC
 register = 11
 labels = [0x8320B214, 0x8320C1D4, 0x8320B344, 0x8320B5FC, 0x8320B480, 0x8320B994, 0x8320BA34, 0x8320B5FC, 0x8320BC60, 0x8320BD34]
+
+# Photo time-of-day controls: upstream #169 uses these exact guest entries.
+# Explicit codegen hints ensure the optional functions can be dispatched
+# without relying on the runtime's missing-function fallback.
+[functions."0x8249A790"]
+name = "Photo_SetTimeOfDayAbsolute_8249A790"
+
+[functions."0x822BD510"]
+name = "Photo_ThemeLightUpdate_822BD510"
+
+[functions."0x8218EB30"]
+name = "Photo_ThemeUpdate_8218EB30"

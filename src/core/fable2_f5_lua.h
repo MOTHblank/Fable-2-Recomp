@@ -255,8 +255,10 @@ inline bool run_external(PPCContext& ctx, uint8_t* base, const std::string* path
 
 // Called only by the world service. Restore the guest registers before the
 // original world update sees them.
-inline void poll_world(PPCContext& ctx, uint8_t* base) {
+inline void poll_world(PPCContext& ctx, uint8_t* base,
+                       void (*before_dispatch)(PPCContext&,uint8_t*)=nullptr) {
   if (!g_f5_pending.exchange(false)) return;
+  if (before_dispatch) before_dispatch(ctx,base);
   // run_external calls guest functions (ConstructRefCounted, the RunScript
   // method, DestructRefCounted) which clobber the PPC registers. Save the whole
   // context and restore it so the original world update sees the state it had
