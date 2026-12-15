@@ -617,13 +617,13 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
       if (W.size()==2) out("photo","controller shortcut: "+pm::PhotoShortcutLabel());
       else if (W.size()==3 && W[2]=="record") {
         const auto req=pm::Freeze().Get(worldthread::LoadEpoch(),pm::FreezeSession::Clock::now());
-        const bool ok=req.active && req.interactive && pm::RecordPhotoShortcut(req.generation);
-        out("photo",ok?"release controls, then hold chord for 350 ms":"active interactive session required",!ok);
+        const bool ok=req.active && req.interactive && req.menu.open && pm::RecordPhotoShortcut(req.generation);
+        out("photo",ok?"release controls, then hold chord for 350 ms":"open the interactive photo menu first",!ok);
       } else {
         std::string chord=W[2];
         for (size_t i=3;i<W.size();++i) chord+=" "+W[i];
-        const bool ok=pm::ConfigurePhotoShortcut(chord);
-        out("photo",ok?"controller shortcut: "+pm::PhotoShortcutLabel()+" (this run)":"use Off, Guide or two of L3/R3/LB/RB joined by +",!ok);
+        const bool ok=pm::ConfigurePhotoShortcut(chord,true);
+        out("photo",ok?"controller shortcut: "+pm::PhotoShortcutLabel()+"; "+pm::PhotoShortcutSaveStatus():"use Off, Guide or two of L3/R3/LB/RB joined by +",!ok);
       }
     } else if (mode == "status" && W.size() <= 2) {
       const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
@@ -1928,7 +1928,12 @@ inline void poll_photo_key() {
   const auto epoch = worldthread::LoadEpoch();
   const auto req = pm::Freeze().Get(epoch,now);
   const bool allowed=focused && epoch && !S().paused && rex::cvar::GetFlagByName("skipHash") != "true" && (!req.generation || req.interactive);
-  const bool controller_edge=pm::PollPhotoShortcut(allowed,req.active && req.interactive ? req.generation : 0);
+  if (allowed && req.active && req.interactive) {
+    const auto action=pm::Freeze().TakeShortcutAction(req.generation,epoch,now);
+    if (action==pm::ShortcutAction::Record) pm::RecordPhotoShortcut(req.generation);
+    else if (action==pm::ShortcutAction::Disable) pm::ConfigurePhotoShortcut("Off",true);
+  }
+  const bool controller_edge=pm::PollPhotoShortcut(allowed,req.active && req.interactive && req.menu.open ? req.generation : 0);
   if (!focused || (!edge && !menu_edge && !shot_edge && !controller_edge)) return;
   if (shot_edge && req.active && req.interactive)
     pm::Freeze().StartShot(req.generation,epoch,now,req.menu.shot);

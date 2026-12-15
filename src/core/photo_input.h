@@ -3,8 +3,10 @@
 #include "photo_freeze_session.h"
 #include "photo_grade.h"
 #include "photo_shortcut.h"
+#include "photo_shortcut_store.h"
 #include "world_thread.h"
 #include <atomic>
+#include <utility>
 #include <rex/input/input_system.h>
 #include <rex/input/mnk/mnk_input_driver.h>
 
@@ -18,11 +20,32 @@ inline RawMotion photo_raw{};
 inline std::mutex photo_shortcut_mutex;
 inline ShortcutGate photo_shortcut;
 inline uint64_t photo_record_generation=0;
-inline bool ConfigurePhotoShortcut(std::string_view name) {
+inline bool photo_record_drain=false;
+inline std::filesystem::path photo_shortcut_path;
+inline std::string photo_shortcut_save_status;
+inline void SavePhotoShortcutLocked() {
+  photo_shortcut_save_status=SaveShortcutPreference(photo_shortcut_path,photo_shortcut.Mask())?
+      "Shortcut saved":"Could not save shortcut; active for this run only";
+}
+inline void InitPhotoShortcutStore(std::filesystem::path path) {
+  std::lock_guard lock(photo_shortcut_mutex);
+  photo_shortcut_path=std::move(path);
+  if (const auto mask=LoadShortcutPreference(photo_shortcut_path)) {
+    photo_shortcut.Configure(*mask);
+    photo_shortcut_save_status="Saved shortcut loaded";
+  }
+}
+inline std::string PhotoShortcutSaveStatus() {
+  std::lock_guard lock(photo_shortcut_mutex);
+  return photo_shortcut_save_status;
+}
+inline bool ConfigurePhotoShortcut(std::string_view name,bool persist=false) {
   const auto mask=ParseShortcut(name);
   if (!mask) return false;
   std::lock_guard lock(photo_shortcut_mutex);
+  if (photo_shortcut.Recording()) photo_record_drain=true;
   photo_shortcut.Configure(*mask); photo_record_generation=0;
+  if (persist) SavePhotoShortcutLocked();
   return true;
 }
 inline std::string PhotoShortcutLabel() {
@@ -36,11 +59,13 @@ inline bool PhotoShortcutRecording() {
 inline void CancelPhotoShortcutRecording() {
   std::lock_guard lock(photo_shortcut_mutex);
   photo_shortcut.Reset(); photo_record_generation=0;
+  photo_record_drain=true;
 }
 inline bool RecordPhotoShortcut(uint64_t generation) {
   if (!generation || !photo_focused.load()) return false;
   std::lock_guard lock(photo_shortcut_mutex);
   photo_record_generation=generation;
+  photo_record_drain=true;
   photo_shortcut.Record(ShortcutGate::Clock::now()); return true;
 }
 inline std::atomic<bool> photo_raw_active{false};
@@ -122,7 +147,14 @@ inline bool PollPhotoShortcut(bool allowed,uint64_t generation) {
   if (!photo_shortcut.Mask() && !photo_shortcut.Recording()) return false;
   Pad pad{};
   const bool connected=PollPhotoPad(pad);
-  return photo_shortcut.Poll(true,connected,pad.buttons,Neutral(pad),ShortcutGate::Clock::now());
+  if (photo_shortcut.Recording() && (pad.buttons&0x2000)) {
+    photo_shortcut.Reset(); photo_record_generation=0;
+    return false;
+  }
+  const auto recorded=photo_shortcut.RecordedCount();
+  const bool toggle=photo_shortcut.Poll(true,connected,pad.buttons,Neutral(pad),ShortcutGate::Clock::now());
+  if (recorded!=photo_shortcut.RecordedCount()) SavePhotoShortcutLocked();
+  return toggle;
 }
 
 // Guest input only suppresses gameplay; it never feeds the camera or arms
@@ -163,6 +195,7 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
     SetRawRoute(false);
     return;
   }
+  const bool raw_neutral=Neutral(pad);
   InputGate::Routed route;
   RawMotion mouse{};
   {
@@ -174,6 +207,15 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
     photo_raw = {};
   }
   if (route.exit) { Freeze().Cancel(generation); SyncPhotoInput(); return; }
+  {
+    std::lock_guard lock(photo_shortcut_mutex);
+    if (photo_shortcut.Recording()) return;
+    if (photo_record_drain) {
+      if (raw_neutral) photo_record_drain=false;
+      return;
+    }
+    if (photo_shortcut.Mask() && pad.buttons==photo_shortcut.Mask()) return;
+  }
   Freeze().Advance(generation,epoch,now,pad,dt,mouse);
   SyncPhotoInput();
 }

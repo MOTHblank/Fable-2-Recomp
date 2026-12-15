@@ -62,6 +62,7 @@ class ShortcutGate {
   }
   uint16_t Mask() const { return mask_; }
   bool Recording() const { return recording_; }
+  uint64_t RecordedCount() const { return recorded_count_; }
   bool Poll(bool allowed,bool connected,uint16_t buttons,bool neutral,Clock::time_point now) {
     if (!allowed || !connected) { Reset(); return false; }
     if (recording_ && now>=deadline_) { Reset(); return false; }
@@ -72,7 +73,7 @@ class ShortcutGate {
     if (recording_) {
       const uint16_t next=buttons && ValidShortcut(buttons)?buttons:0;
       if (next!=candidate_) { candidate_=next; since_=now; }
-      else if (next && now-since_>=std::chrono::milliseconds(350)) Configure(next);
+      else if (next && now-since_>=std::chrono::milliseconds(350)) { Configure(next); ++recorded_count_; }
       return false;
     }
     if (mask_ && buttons==mask_) {
@@ -83,6 +84,7 @@ class ShortcutGate {
   }
  private:
   uint16_t mask_=0,candidate_=0;
+  uint64_t recorded_count_=0;
   bool recording_=false,armed_=false;
   Clock::time_point deadline_{},since_{};
 };

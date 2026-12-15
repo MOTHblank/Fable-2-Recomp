@@ -26,12 +26,16 @@ int main() {
   assert(!g.Poll(true,true,0x300,false,now+1349ms));
   assert(g.Recording());
   assert(!g.Poll(true,true,0x300,false,now+1350ms));
-  assert(!g.Recording() && g.Mask()==0x300);
+  assert(!g.Recording() && g.Mask()==0x300 && g.RecordedCount()==1);
   assert(!g.Poll(true,true,0x300,false,now+2s));
   assert(!g.Poll(true,true,0,true,now+2s));
   assert(g.Poll(true,true,0x300,false,now+2s));
   g.Record(now); g.Poll(true,true,0,true,now+8s);
   assert(!g.Recording() && g.Mask()==0x300);
   g.Record(now); g.Poll(true,false,0,true,now);
-  assert(!g.Recording());
+  assert(!g.Recording() && g.RecordedCount()==1);
+  g.Record(now); g.Poll(true,true,0,true,now);
+  g.Poll(true,true,0x300,false,now+1s);
+  g.Poll(true,true,0x300,false,now+1350ms);
+  assert(!g.Recording() && g.Mask()==0x300 && g.RecordedCount()==2);
 }

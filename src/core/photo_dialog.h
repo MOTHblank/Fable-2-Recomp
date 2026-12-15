@@ -99,17 +99,37 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       char timer[64]; std::snprintf(timer,sizeof timer,"World frozen  |  %.0fs remaining",seconds);
       PhotoTextItem(timer,px);
       if (rex::cvar::GetFlagByName("input_prompt_keyboard")=="true") {
-        PhotoTextItem("Arrows: adjust   F10: fly   Esc: exit",px*0.85f);
+        PhotoTextItem("Arrows: adjust   Z/Tab: pages   F10: fly",px*0.85f);
       } else {
         PhotoPrompt(gameicons::kDPad,"+","Adjust",px);
         ImGui::SameLine();
         PhotoPrompt(gameicons::kA,"A","Select",px);
         ImGui::SameLine();
         PhotoPrompt(gameicons::kBack,"<","Fly",px);
+        PhotoPrompt(gameicons::kLB,"LB","Previous page",px*0.85f);
+        ImGui::SameLine();
+        PhotoPrompt(gameicons::kRB,"RB","Next page",px*0.85f);
+      }
+      ImGui::Separator();
+      const auto page=RowPage(static_cast<Row>(req.menu.selected));
+      if (ImGui::SmallButton("<##prev-page"))
+        Freeze().MenuSelect(req.generation,epoch,now,static_cast<Row>(StepPage(req.menu.selected,-1)));
+      ImGui::SameLine();
+      PhotoTextItem(kPageLabels[static_cast<unsigned>(page)],px,IM_COL32(218,182,98,255));
+      ImGui::SameLine();
+      if (ImGui::SmallButton(">##next-page"))
+        Freeze().MenuSelect(req.generation,epoch,now,static_cast<Row>(StepPage(req.menu.selected,1)));
+      for (unsigned j=0;j<kPageCount;++j) {
+        if (j && j!=3) ImGui::SameLine();
+        ImGui::PushID(static_cast<int>(j));
+        if (ImGui::SmallButton(kPageLabels[j]))
+          Freeze().MenuSelect(req.generation,epoch,now,static_cast<Row>(FirstRow(static_cast<Page>(j))));
+        ImGui::PopID();
       }
       ImGui::Separator();
       for (unsigned i=0;i<kRowCount;++i) {
         const Row row=static_cast<Row>(i);
+        if (RowPage(row)!=page) continue;
         const bool action=i>=static_cast<unsigned>(Row::PlayExpression);
         ImGui::PushID(static_cast<int>(i));
         char value[64]{};
@@ -174,32 +194,35 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
         ImGui::PopID();
       }
       ImGui::Separator();
-      if (req.expression.Busy()) ImGui::TextWrapped("Expression preview: %s",req.expression.Thaw()?"world temporarily running":"waiting for world Lua");
-      ImGui::TextWrapped("Expressions must already be learned; the world advances briefly while posing.");
-      ImGui::TextWrapped("Environment preview is experimental; weather scales existing effects. Time requires the mapped guest clock and theme functions.");
-      ImGui::TextWrapped("F12 / X: capture. Guides, cinema bars and host UI are not included in PNGs.");
-      const auto folder=Utf8Path(folder_);
-      ImGui::TextWrapped("Photos: %s",folder.c_str());
-      const auto shortcut=PhotoShortcutLabel();
-      ImGui::Text("Controller shortcut: %s (this run)",shortcut.c_str());
-      if (PhotoShortcutRecording()) {
-        ImGui::TextWrapped("Release controls, then hold Guide or two of L3/R3/LB/RB for 350 ms. Timeout: 8 seconds.");
-        if (ImGui::SmallButton("Cancel recording")) CancelPhotoShortcutRecording();
-      } else {
-        if (ImGui::SmallButton("Record shortcut")) RecordPhotoShortcut(req.generation);
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Disable shortcut")) ConfigurePhotoShortcut("Off");
+      if (page==Page::World) {
+        if (req.expression.Busy()) ImGui::TextWrapped("Expression preview: %s",req.expression.Thaw()?"world temporarily running":"waiting for Lua");
+        ImGui::TextWrapped("Expressions must already be learned; the world advances briefly while posing.");
       }
+      if (page==Page::Light)
+        ImGui::TextWrapped("Environment preview is experimental; weather scales existing effects. Time requires the mapped guest clock and theme functions.");
+      if (page==Page::Capture) {
+        ImGui::TextWrapped("F12 / X: capture. Guides, cinema bars and host UI are not included in PNGs.");
+        const auto folder=Utf8Path(folder_);
+        ImGui::TextWrapped("Photos: %s",folder.c_str());
+        const auto shortcut=PhotoShortcutLabel();
+        ImGui::TextWrapped("Controller shortcut: %s",shortcut.c_str());
+        const auto save_status=PhotoShortcutSaveStatus();
+        if (!save_status.empty()) ImGui::TextWrapped("%s",save_status.c_str());
+        if (PhotoShortcutRecording()) {
+          ImGui::TextWrapped("Release controls; hold Guide or two of L3/R3/LB/RB for 350 ms. B: cancel. Timeout: 8 seconds.");
+          if (ImGui::SmallButton("Cancel recording")) CancelPhotoShortcutRecording();
+        }
 #ifdef _WIN32
-      if (ImGui::SmallButton("Open screenshots folder")) {
-        std::error_code ec;
-        std::filesystem::create_directories(folder_,ec);
-        if (ec || reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",folder_.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
-          status_="Could not open screenshots folder";
-      }
+        if (ImGui::SmallButton("Open screenshots folder")) {
+          std::error_code ec;
+          std::filesystem::create_directories(folder_,ec);
+          if (ec || reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",folder_.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
+            status_="Could not open screenshots folder";
+        }
 #endif
+      }
       if (!status_.empty()) ImGui::TextWrapped("%s",status_.c_str());
-      ImGui::TextWrapped("Color filters: D3D12 / Vulkan compute path (requires storage image support).");
+      if (page==Page::Colour) ImGui::TextWrapped("Color filters: D3D12 / Vulkan compute path (requires storage image support).");
     }
     ImGui::End();
     ImGui::PopStyleColor(3);
