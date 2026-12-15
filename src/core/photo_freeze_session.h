@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <mutex>
 #include "photo_input_math.h"
+#include "photo_lens.h"
 
 namespace fable2::photomode {
 class FreezeSession {
@@ -18,6 +19,7 @@ class FreezeSession {
     bool pose_enabled = false;
     Adjustment adjustment{};
     bool interactive = false;
+    Lens lens{};
   };
 
   bool Start(uint64_t epoch, Clock::time_point now, int seconds, bool interactive = false) {
@@ -37,11 +39,22 @@ class FreezeSession {
     return true;
   }
 
-  void Advance(uint64_t token, uint64_t epoch, Clock::time_point now, const Pad& pad, float dt) {
+  bool SetLens(uint64_t epoch, Clock::time_point now, const Lens& lens) {
+    if (!ValidLens(lens)) return false;
+    std::lock_guard<std::mutex> lock(mu_);
+    Expire(epoch, now);
+    if (!request_.generation) return false;
+    request_.lens = lens;
+    request_.pose_enabled = true;
+    return true;
+  }
+
+  void Advance(uint64_t token, uint64_t epoch, Clock::time_point now, const Pad& pad, float dt,
+               RawMotion mouse = {}) {
     std::lock_guard<std::mutex> lock(mu_);
     Expire(epoch, now);
     if (request_.generation == token && token && request_.active && request_.interactive)
-      request_.adjustment = Move(request_.adjustment, pad, dt);
+      request_.adjustment = Move(request_.adjustment, pad, dt, mouse);
   }
 
   void StopInteractive() {

@@ -74,3 +74,14 @@ export InputSystem::GetState; this uses existing guest pad polling, which must
 be verified to continue while frozen. It deliberately does not add a second
 host input driver. The input test exercises motion, deadzones, entry/exit,
 stale samples, focus loss and interactive-session isolation.
+
+Interactive camera now polls merged SDK host devices independently of guest
+XamInputGetState and takes raw relative mouse displacement once per world
+step. The SDK route is restored on exit/focus loss, and poll failure cancels
+the session. Use `photo lens 60 game`, `photo lens 35 off`, or
+`photo lens 50 focus 5 2 2 0.8` (FOV degrees, focus distance, range,
+falloff and strength). `photo lens 0 game` restores default lens behavior.
+The original guest lens fields are scoped to each camera call and restored
+with the camera pose. The native lens test covers masks, focus math, session
+reset, nonfinite mouse input and frame-rate-independent raw displacement.
+Full game rendering and SDK Windows builds still require local validation.

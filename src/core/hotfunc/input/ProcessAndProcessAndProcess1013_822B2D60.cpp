@@ -105,7 +105,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
 #endif
 
   // Capture the SDK's merged pad before Direct mouse injection. During
-  // interactive photo mode, native MnK stick mapping supplies mouse motion.
+  // interactive photo mode, independent SDK host polling drives the camera.
   // Keep the packet number and return code, neutralize only user 0's gamepad.
   if (fable2::photomode::photo_capture_pending.load() &&
       ctx.r3.u32 == 0 && user_index == 0 && state_ptr >= 0x10000u &&

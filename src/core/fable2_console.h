@@ -606,6 +606,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
     const std::string mode = W.size() > 1 ? W[1] : "status";
     if (mode == "off" && W.size() == 2) {
       pm::Freeze().Stop();
+      pm::SyncPhotoInput();
       out("photo", "freeze cancelled");
     } else if (mode == "hotkeys" && W.size() == 3 && (W[2] == "on" || W[2] == "off")) {
       pm::photo_hotkeys.store(W[2] == "on");
@@ -614,6 +615,28 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
       const auto state = pm::Freeze().Get(worldthread::LoadEpoch(), pm::FreezeSession::Clock::now());
       out("photo", state.active ? (state.interactive ? "interactive photo mode active" : "camera-only freeze active") :
                    state.generation ? "freeze requested" : "off");
+    } else if (mode == "lens") {
+      pm::Lens lens{};
+      bool valid = W.size() >= 3 && W.size() <= 8;
+      auto read = [&](size_t i, float& value) {
+        double v = 0;
+        if (i >= W.size() || !parse_f(W[i],v) || !std::isfinite(v) || std::abs(v)>1000) return false;
+        value=static_cast<float>(v); return true;
+      };
+      valid = valid && read(2,lens.fov);
+      if (valid && W.size() > 3) {
+        if (W[3] == "game" && W.size()==4) lens.dof=pm::DofMode::Game;
+        else if (W[3] == "off" && W.size()==4) lens.dof=pm::DofMode::Off;
+        else if (W[3] == "focus" && W.size()==8) {
+          lens.dof=pm::DofMode::Focus;
+          valid=read(4,lens.focus)&&read(5,lens.range)&&read(6,lens.falloff)&&read(7,lens.strength);
+        } else valid=false;
+      }
+      if (!valid || !pm::ValidLens(lens))
+        out("photo","usage: photo lens <0 or 10..150 FOV> [game|off|focus <distance> <range> <falloff> <strength>]",true);
+      else if (!pm::Freeze().SetLens(worldthread::LoadEpoch(),pm::FreezeSession::Clock::now(),lens))
+        out("photo","request photo freeze first",true);
+      else out("photo","lens requested");
     } else if ((mode == "pose" && W.size() == 8) || (mode == "reset" && W.size() == 2)) {
       pm::Adjustment a{};
       bool valid = true;
@@ -649,7 +672,7 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
         out("photo", "experimental freeze requested for " + std::to_string(seconds) + " seconds");
       }
     } else {
-      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo reset | photo off | photo status", true);
+      out("photo", "usage: photo freeze/fly [1..30 seconds] | photo hotkeys on/off | photo pose <right> <forward> <up> <yaw> <pitch> <roll> | photo lens <FOV> [game|off|focus ...] | photo reset | photo off | photo status", true);
     }
     return true;
   }
@@ -1794,6 +1817,7 @@ inline void poll(PPCContext& ctx, uint8_t* base) {
   // depend on the console being on.
   fable2::fitwindow::ui::TickVideo();
   poll_photo_key();
+  fable2::photomode::SyncPhotoInput();
   State& s = S();
   const bool file_mode = enabled();
   if (!file_mode && !s.active.load(std::memory_order_relaxed)) return;

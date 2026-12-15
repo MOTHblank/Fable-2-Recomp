@@ -38,4 +38,6 @@ clang++ -std=c++23 "%~dp0native\test_photo_camera_math.cpp" -o "%OUT%\photo-came
 "%OUT%\photo-camera.exe" || exit /b 1
 clang++ -std=c++23 "%~dp0native\test_photo_input.cpp" -o "%OUT%\photo-input.exe" || exit /b 1
 "%OUT%\photo-input.exe" || exit /b 1
+clang++ -std=c++23 "%~dp0native\test_photo_lens.cpp" -o "%OUT%\photo-lens.exe" || exit /b 1
+"%OUT%\photo-lens.exe" || exit /b 1
 exit /b 0

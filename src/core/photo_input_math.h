@@ -22,11 +22,20 @@ inline bool Neutral(const Pad& p) {
   return !p.buttons && !Trigger(p.lt) && !Trigger(p.rt) &&
          !Stick(p.lx) && !Stick(p.ly) && !Stick(p.rx) && !Stick(p.ry);
 }
-inline Adjustment Move(Adjustment a, const Pad& p, float dt) {
-  if (!std::isfinite(dt) || dt <= 0 || !Valid(a) || Neutral(p)) return a;
+struct RawMotion { float dx = 0, dy = 0; };
+inline void AccumulateRaw(RawMotion& m, float dx, float dy) {
+  if (std::isfinite(dx) && std::isfinite(dy)) {
+    m.dx = std::clamp(m.dx + std::clamp(dx,-2000.0f,2000.0f),-2000.0f,2000.0f);
+    m.dy = std::clamp(m.dy + std::clamp(dy,-2000.0f,2000.0f),-2000.0f,2000.0f);
+  }
+}
+inline Adjustment Move(Adjustment a, const Pad& p, float dt, RawMotion mouse = {}) {
+  if (!std::isfinite(dt) || dt < 0 || !Valid(a) ||
+      !std::isfinite(mouse.dx) || !std::isfinite(mouse.dy) ||
+      (Neutral(p) && mouse.dx == 0 && mouse.dy == 0)) return a;
   dt = std::min(dt, 0.1f);
-  a.yaw = std::remainder(a.yaw - Stick(p.rx) * 90.0f * dt, 360.0f);
-  a.pitch = std::clamp(a.pitch + Stick(p.ry) * 70.0f * dt, -89.0f, 89.0f);
+  a.yaw = std::remainder(a.yaw - Stick(p.rx) * 90.0f * dt - std::clamp(mouse.dx,-2000.0f,2000.0f)*0.14323945f, 360.0f);
+  a.pitch = std::clamp(a.pitch + Stick(p.ry) * 70.0f * dt - std::clamp(mouse.dy,-2000.0f,2000.0f)*0.14323945f, -89.0f, 89.0f);
   float x = Stick(p.lx), y = Stick(p.ly);
   const float length = std::max(1.0f, std::hypot(x,y));
   x /= length; y /= length;
@@ -70,6 +79,7 @@ class InputGate {
     if (Neutral(pad)) release_until_ = {};
     return {now < release_until_, false};
   }
+  bool Armed(uint64_t generation) const { return generation && generation == generation_ && armed_; }
   Pad Sample(uint64_t generation, Clock::time_point now) const {
     if (!generation || generation != generation_ || !sampled_ ||
         now < sample_time_ || now - sample_time_ > std::chrono::milliseconds(150))
