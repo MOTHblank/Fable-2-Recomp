@@ -71,5 +71,44 @@ int main(int argc, char** argv) {
                     self.assertEqual(raw, expected)
 
 
+    def test_exclusive_creation_and_invalid_dimensions(self):
+        compiler = shlex.split(os.environ.get("CXX", "")) or [
+            shutil.which("clang++") or shutil.which("g++") or ""
+        ]
+        if not compiler[0]:
+            self.skipTest("C++ compiler unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            source = tmp / "exclusive.cpp"
+            source.write_text(r'''
+#include "src/diagnostics/frame_capture_png.h"
+#include <atomic>
+#include <cassert>
+#include <thread>
+int main(int argc, char** argv) {
+    if (argc != 2) return 2;
+    namespace png=fable2::framecapture::detail;
+    const auto path=std::filesystem::u8path(argv[1]);
+    const uint8_t rgb[48]{};
+    std::atomic<int> success{0};
+    auto write=[&] { if (png::WritePngRgb(path,4,4,rgb,true)) ++success; };
+    std::thread a(write), b(write);
+    a.join(); b.join();
+    assert(success==1);
+    assert(!png::WritePngRgb(path,4,4,rgb,true));
+    assert(!png::WritePngRgb(path,8192,8192,rgb));
+    assert(!png::WritePngRgb(path,0,4,rgb));
+    assert(!png::WritePngRgb(path,4,4,nullptr));
+}
+''', encoding="utf-8")
+            exe = tmp / ("exclusive.exe" if os.name == "nt" else "exclusive")
+            flags = [] if os.name == "nt" else ["-pthread"]
+            subprocess.run(compiler + ["-std=c++17", "-I", str(ROOT),
+                                       *flags, str(source), "-o", str(exe)], check=True)
+            path = tmp / "capture.png"
+            subprocess.run([str(exe), str(path)], check=True)
+            self.assertEqual(path.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+
 if __name__ == "__main__":
     unittest.main()
