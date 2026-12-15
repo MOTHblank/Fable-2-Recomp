@@ -207,6 +207,11 @@ disable_motion_blur = false
 # Default: true
 realtime_texture_morphing = true
 
+# Experimental loading-screen band fix: defer the render-loop morph release
+# until after Present, when realtime_texture_morphing is enabled.
+# Default: false until guest call ordering is validated.
+defer_morph_release = false
+
 # Force a CPU readback of the render-to-texture resolve that regenerates the
 # hero/dog face+skin texture, so the character does not render black on a
 # split-memory host (see plans/hero-dog-texture-readback.md). Approach + the
@@ -444,6 +449,9 @@ bool Load(const std::filesystem::path& path) {
     values.realtime_texture_morphing =
         Read<bool>(patches_table, "patches", "realtime_texture_morphing", "boolean",
                    values.realtime_texture_morphing);
+    values.defer_morph_release =
+        Read<bool>(patches_table, "patches", "defer_morph_release", "boolean",
+                   values.defer_morph_release);
     values.hero_dog_texture_readback =
         Read<bool>(patches_table, "patches", "hero_dog_texture_readback", "boolean",
                    values.hero_dog_texture_readback);

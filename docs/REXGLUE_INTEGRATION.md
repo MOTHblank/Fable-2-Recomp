@@ -135,6 +135,23 @@ lighting with identical scenes at elevated internal resolutions. Measure
 frame pacing and throughput; GPU-bound scenes may slow down. Source checks
 passed; native build, fence failure behavior and gameplay remain untested.
 
+## Batch 7: deferred morph release (upstream #188)
+
+The game already names the dispatcher, release and Present orchestration
+functions in its manifest. The new single-TU hooks defer only the release
+with return address 0x8236C7E8, while the original dispatcher is active.
+The pending call belongs to the same thread, context and guest base;
+nested calls and missing Present have a bounded fallback. Restore the
+entire post-call PPC context and host FP control state after draining.
+No SDK changes or new manifest addresses are required.
+
+Enable with `[patches] defer_morph_release = true` (requires
+`realtime_texture_morphing = true`). Off by default pending guest
+validation. The native scope test passed under Clang with ASan/UBSan.
+This does not prove the original guest call's return value, stack argument
+lifetime or lock ordering; verify generated code and zone transitions
+on the supported GOTY payloads before enabling by default.
+
 ## Remaining candidates
 
 | Game PR / SDK commit | Prerequisite or reason to stage separately |
@@ -143,7 +160,7 @@ passed; native build, fence failure behavior and gameplay remain untested.
 | #149 / bbd980029d, 22ef700ec1 | CPU terrain/skinning paths ported, opt-in; numerical parity and synchronization validation outstanding |
 | #151 / a56e5ae015 | Physical invalidation ported; persistent uploads are opt-in pending runtime coherency validation |
 | #158 / e0c7207933 | D3D12 frame-start synchronization ported, opt-in; native validation outstanding |
-| #188 | Deferred texture-morph release; verify Present and guest context ownership |
+| #188 | Scoped deferred morph release ported, opt-in; guest ABI and rendering validation outstanding |
 | #269 | Shadow receiver stability; verify both supported XEX profiles and existing hooks |
 | #287 / 62d4f25796 | Vulkan shader and blank-frame fixes ported in batch 2; Linux compiler workarounds deferred |
 

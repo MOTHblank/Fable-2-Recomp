@@ -115,6 +115,8 @@ struct Values {
   // src/core/fable2_hooks.cpp; plans/hero-dog-realtime-texture-morphing.md).
   // Replaces hero_dog_texture_readback. false = original.
   bool realtime_texture_morphing = true;
+  // Experimental upstream #188: move render-loop morph release after Present.
+  bool defer_morph_release = false;
   // Force a CPU readback of the render-to-texture resolve that (re)generates
   // the hero/dog face+skin texture, so the character does not render black on
   // a split-memory host (see plans/hero-dog-texture-readback.md). Approach + the
