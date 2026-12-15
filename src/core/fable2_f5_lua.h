@@ -135,8 +135,13 @@ inline void poll_f5() {
 #ifdef _WIN32
   const bool down = (GetAsyncKeyState(FABLE2_F5_VK) & 0x8000) != 0;
   const bool edge = down && !g_f5_down_prev;
+  // Track the physical edge even when another application is focused.
+  // Returning to the game while F5 is held must not create a new press.
   g_f5_down_prev = down;
-  if (edge) g_f5_pending.store(true);
+  if (!edge) return;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+  if (pid == GetCurrentProcessId()) g_f5_pending.store(true);
 #endif
 }
 
