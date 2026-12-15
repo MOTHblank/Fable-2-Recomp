@@ -99,3 +99,16 @@ visual effect of HUD suppression require in-game testing.
 
 Pending world-thread Lua work cancels interactive photo sessions before normal
 simulation resumes; it never leaves the player in the menu with input isolated.
+
+Photo presentation uses the player's original BFT bitmap fonts and compatible
+ARGB/DXT5 controller prompt textures from the GUI banks (pristine .orig when
+both original banks are available, so headers and texture data stay matched).
+It ships no game assets, uses the pinned ImGui 1.92 atlas, and
+falls back to built-in text/labelled controls if files are missing or compressed
+formats are unsupported. Only bounded raw formats are enabled in this port;
+Lionhead's custom compressed icon codec is not imported yet. The native bounds
+test checks size/range limits and conditional byte restoration. The separate
+World markers toggle (`photo icons on/off`) uses the upstream state chain and
+restores only the same validated object's flag after the render call. Reset
+restores both visibility choices. Real game content and renderer validation
+are required to confirm fonts, icons, marker suppression and final layout.

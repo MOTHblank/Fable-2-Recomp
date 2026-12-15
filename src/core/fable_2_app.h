@@ -117,6 +117,29 @@ class Fable2App : public rex::ReXApp {
                                                &remote_pad_enabled_};
 #endif  // FABLE2_REMOTE_CONTROL
 
+  void OnConfigureFonts(ImFontAtlas* atlas) override {
+    if (!atlas || game_data_root().empty()) return;
+    namespace gf=fable2::gamefont;
+    namespace gi=fable2::gameicons;
+    for (int i=0;i<gf::kSizeCount;++i) {
+      for (const char* lang:{"en-uk","en-us","en","de-de","de"}) {
+        if (gf::Load(game_data_root()/"data"/"language"/lang/"fonts"/gf::kSizeFile[i],i)) break;
+      }
+    }
+    std::string icon_log;
+    gi::Load(game_data_root(),icon_log);
+    // Reserve ALL rectangles before copying pixels. Atlas growth can move
+    // rectangles; the SDK uploads the finished RGBA atlas after this hook.
+    atlas->TexDesiredFormat=ImTextureFormat_RGBA32;
+    if (!atlas->TexIsBuilt) atlas->Build();
+    gf::ReserveAtlas(atlas);
+    gi::ReserveAtlas(atlas);
+    const int fonts=gf::FillAtlas(atlas);
+    const int icons=gi::FillAtlas(atlas);
+    REXSYS_INFO("[photo] original fonts {}/{}; controller icons {}/{}",fonts,int(gf::kSizeCount),icons,int(gi::kIconCount));
+    if (!icon_log.empty()) REXSYS_INFO("[photo] asset fallback: {}",icon_log);
+  }
+
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     prompt_overlay_ =
         std::make_unique<fable2::promptoverlay::PromptOverlayDialog>(drawer);

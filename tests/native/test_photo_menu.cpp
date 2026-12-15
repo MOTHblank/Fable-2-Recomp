@@ -18,7 +18,8 @@ int main() {
   assert(Navigate(m,a,l,{}).consume);
   assert(!Navigate(m,a,l,p).consume);
   EditRow(m,a,l,Row::Hud,1); assert(m.hide_hud);
-  EditRow(m,a,l,Row::Reset,1); assert(!m.hide_hud && l.fov==0);
+  EditRow(m,a,l,Row::WorldIcons,1); assert(m.hide_world_icons);
+  EditRow(m,a,l,Row::Reset,1); assert(!m.hide_hud && !m.hide_world_icons && l.fov==0);
   FreezeSession s;
   auto now=FreezeSession::Clock::now();
   assert(s.Start(1,now,30,true));
@@ -34,4 +35,8 @@ int main() {
   assert(s.Start(1,now,30,true));
   assert(!s.MenuEdit(req.generation,1,now,Row::Exit,1));
   assert(!s.SetHud(req.generation,1,now,false));
+  assert(!s.SetWorldIcons(req.generation,1,now,false));
+  const auto next=s.Get(1,now);
+  assert(s.SetWorldIcons(next.generation,1,now,false));
+  assert(s.Get(1,now).menu.hide_world_icons);
 }
