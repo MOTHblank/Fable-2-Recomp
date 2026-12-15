@@ -5,6 +5,8 @@
 #include <atomic>
 #include "fable2_config.h"
 #include "photo_input.h"
+#include "world_thread.h"
+#include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/cvar.h>
 REXCVAR_DECLARE(bool, mouse_direct_look);
 REXCVAR_DECLARE(bool, mouse_look);
@@ -54,7 +56,62 @@ inline bool Allowed() {
   return Enabled() && REXCVAR_GET(mouse_direct_look) &&
       REXCVAR_GET(mouse_look) && !REXCVAR_GET(skipHash) &&
       photomode::photo_focused.load() && !photomode::photo_capture_pending.load() &&
-      !photomode::photo_raw_active.load();
+      !photomode::photo_raw_active.load() && !photomode::photo_menu_active.load() &&
+      rex::input::mnk::IsMouseLookActive();
+}
+// Keep revision checking and route mutation in the same critical section.
+inline bool PollLive(const Settings& cfg,uint64_t epoch,bool eligible,bool held,
+                     bool& changed,bool mouse_owner,bool* detected) {
+  std::lock_guard lock(route_mutex);
+  changed=false;
+  if (detected) *detected=false;
+  if (cfg.revision!=live_settings.revision || !live_settings.mouse_direct_aim) return false;
+  const auto now=Route::Clock::now();
+  const bool before=route.Active();
+  const bool active=route.Poll(epoch,eligible,held,now,mouse_owner);
+  changed=before!=active;
+  if (detected) *detected=route.Detected(now);
+  return active;
+}
+inline void FeedWheelLive(const Settings& cfg,uint64_t epoch,int32_t amount) {
+  std::lock_guard lock(route_mutex);
+  if (cfg.revision!=live_settings.revision || !live_settings.mouse_direct_aim ||
+      !live_settings.mouse_aim_wheel || !live_settings.mouse_aim_release) return;
+  route.FeedWheel(epoch,amount,Route::Clock::now());
+}
+struct AimFrame {
+  RouteStamp stamp{};
+  Motion delta{};
+  PullDecision decision{};
+  int hop=0;
+};
+inline AimFrame PlanFrame(uint64_t epoch,uint32_t owner,uint32_t slot,uint32_t target,
+                          bool hop_allowed,bool stick_idle,double aspect) {
+  std::lock_guard lock(route_mutex);
+  const auto now=Route::Clock::now();
+  const auto& cfg=live_settings;
+  if (!cfg.mouse_direct_aim || epoch!=worldthread::LoadEpoch()) return {};
+  const auto raw=route.Cursor(epoch,owner,now);
+  const auto stamp=route.Stamp();
+  if (stamp.epoch!=epoch || stamp.owner!=owner || !route.Valid(stamp,now)) return {};
+  const auto delta=CursorDelta(raw,aspect,cfg.mouse_aim_sens,
+      cfg.mouse_aim_y_ratio,cfg.mouse_aim_invert_y);
+  const int hop=route.Hop(epoch,owner,target!=0,
+      hop_allowed && cfg.mouse_aim_release && cfg.mouse_aim_wheel,
+      cfg.mouse_aim_hop_ms,now);
+  const auto decision=hop?PullDecision{}:route.Pull(epoch,owner,slot,target,delta,
+      cfg.mouse_aim_stickiness,cfg.mouse_aim_release,stick_idle,now,
+      cfg.mouse_aim_magnet_speed,cfg.mouse_aim_assist);
+  return {stamp,delta,decision,hop};
+}
+inline bool FrameCurrent(RouteStamp stamp) {
+  if (!stamp.owner || !Allowed() || stamp.epoch!=worldthread::LoadEpoch()) return false;
+  std::lock_guard lock(route_mutex);
+  return route.Valid(stamp,Route::Clock::now());
+}
+inline void ResetFramePull(RouteStamp stamp) {
+  std::lock_guard lock(route_mutex);
+  if (route.Valid(stamp,Route::Clock::now())) route.ResetPull();
 }
 using AspectSource=float(*)();
 inline std::atomic<AspectSource> aspect_source{nullptr};

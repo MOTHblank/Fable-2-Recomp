@@ -32,9 +32,12 @@ class HighlightPull {
       pull_={}; last_pull_={}; slot_=slot; target_=target;
     }
     if (!slot) {
-      if (Moving(delta)) last_sweep_=now;
+      const bool moving=Moving(delta);
       const bool magnet=SlowMove(delta.x,delta.y,seconds,magnet_speed);
-      return {Moving(delta)?delta:Motion{},false,Recent(last_sweep_,now),magnet,
+      if (moving && !magnet) last_sweep_=now;
+      // If a slow nudge cannot be constructed, suppress this moving tick,
+      // but do not extend the fast-sweep hold into subsequent rest ticks.
+      return {moving?delta:Motion{},false,moving||Recent(last_sweep_,now),magnet,
               mouse_used_?AssistScale(assist):1.0};
     }
     if (!Recent(last_pull_,now)) pull_={};

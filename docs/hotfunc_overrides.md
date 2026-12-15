@@ -207,3 +207,9 @@ cursor and guest-pad paths recheck the revision before applying decisions.
 The wheel listener is registered even when aim starts disabled, and the disabled
 cursor path skips route locking. Diagnostics count actual moves, native release
 outcomes, magnet nudges, hop attempts and overridden searches; no per-tick log.
+
+Aim frame plans consume cursor motion, wheel action and pull state under one
+route lock. The serial rejects older plans on newer cursor invocations, route
+resets, controller takeover and multi-owner conflicts, including nested search
+hooks. Locks are never held across native guest calls. In-flight guest writes
+are not transactional; runtime validation is still required.

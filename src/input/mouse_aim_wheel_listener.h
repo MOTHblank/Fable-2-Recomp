@@ -13,7 +13,7 @@ class WheelListener final : public rex::ui::WindowInputListener {
     if (!event.scroll_y() || !Allowed() || !rex::input::mnk::IsMouseLookActive()) return;
     const auto cfg=GetSettings();
     if (cfg.mouse_aim_release && cfg.mouse_aim_wheel && Current(cfg))
-      FeedWheel(worldthread::LoadEpoch(),event.scroll_y());
+      FeedWheelLive(cfg,worldthread::LoadEpoch(),event.scroll_y());
   }
 };
 } // namespace fable2::mouseaim

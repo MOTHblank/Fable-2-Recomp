@@ -53,6 +53,7 @@
 #include "remote_input_state.h"
 #include "fable2_photo_freeze.h"
 #include "mouse_aim_runtime.h"
+#include "mouse_look.h"
 
 // The SDK's `~` console (ImGui overlay) logs through REXLOG_* and can register
 // commands with REXCVAR_DEFINE_COMMAND_ARGS (rex/cvar.h). Both are optional here

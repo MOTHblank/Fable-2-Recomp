@@ -19,12 +19,18 @@ inline Motion CursorDelta(Motion p,double aspect,double sens,double ratio,bool i
   return {static_cast<float>(std::clamp(p.x*sens,-2.0,2.0)),
           static_cast<float>(std::clamp(p.y*sens*aspect*ratio*(invert?-1:1),-2.0,2.0))};
 }
+struct RouteStamp { uint64_t epoch=0,serial=0; uint32_t owner=0; };
 // All times are on one steady clock. Callers serialize access.
 class Route {
  public:
   using Clock=std::chrono::steady_clock;
   using Time=Clock::time_point;
-  void Reset() { *this={}; }
+  void Reset() { const auto next=serial_+1; *this={}; serial_=next; }
+  RouteStamp Stamp() const { return {epoch_,serial_,owner_}; }
+  bool Valid(RouteStamp stamp,Time now) const {
+    return active_ && Detected(now) && stamp.serial==serial_ &&
+        stamp.epoch==epoch_ && stamp.owner==owner_;
+  }
   bool Active() const { return active_; }
   bool Blocked() const { return blocked_; }
   bool Highlighted() const { return highlighted_; }
@@ -39,7 +45,7 @@ class Route {
     if (epoch!=epoch_ || (held_ && !Fresh(poll_,now))) Reset();
     epoch_=epoch; held_=true; poll_=now;
     const bool next=mouse_owner && Detected(now);
-    if (active_!=next) { pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; }
+    if (active_!=next) { ++serial_; pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; }
     active_=next;
     return active_;
   }
@@ -48,7 +54,7 @@ class Route {
   bool Feed(uint64_t epoch,Motion p,Time now) {
     if (!active_) return false;
     if (epoch!=epoch_ || blocked_ || !Fresh(tick_,now) || !Fresh(poll_,now)) {
-      pending_={}; return true;
+      ++serial_; pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; return true;
     }
     if (std::isfinite(p.x)&&std::isfinite(p.y)) {
       pending_.x=std::clamp(pending_.x+std::clamp(p.x,-4096.0f,4096.0f),-4096.0f,4096.0f);
@@ -57,7 +63,10 @@ class Route {
     return true;
   }
   Motion Cursor(uint64_t epoch,uint32_t owner,Time now) {
-    if (!owner || !held_ || epoch!=epoch_ || !Fresh(poll_,now)) { pending_={}; return {}; }
+    if (!owner || !held_ || epoch!=epoch_ || !Fresh(poll_,now)) {
+      ++serial_; pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; return {};
+    }
+    ++serial_; // a newer cursor invocation invalidates any earlier plan
     // Fail closed on multiple observed targeting objects until aim is released.
     if (owner_ && owner_!=owner) { blocked_=true; pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; return {}; }
     const bool fresh=owner_ && Fresh(tick_,now);
@@ -93,7 +102,7 @@ class Route {
   }
  private:
   static bool Fresh(Time then,Time now) { return now>=then && now-then<=kFresh; }
-  uint64_t epoch_=0;
+  uint64_t epoch_=0,serial_=0;
   uint32_t owner_=0;
   bool held_=false,active_=false,blocked_=false;
   Time tick_{},poll_{};
@@ -141,19 +150,21 @@ inline int Hop(uint64_t epoch,uint32_t owner,bool highlighted,bool allowed,int i
 inline thread_local uint32_t suppressed_search_owner=0;
 inline thread_local uint32_t scaled_search_owner=0;
 inline thread_local double search_scale=1;
+inline thread_local RouteStamp search_stamp{};
 struct SearchScope {
-  explicit SearchScope(uint32_t owner,bool suppress=true,double scale=1)
-      :previous(suppressed_search_owner),previous_scaled(scaled_search_owner),previous_scale(search_scale) {
+  explicit SearchScope(uint32_t owner,bool suppress=true,double scale=1,RouteStamp stamp={})
+      :previous(suppressed_search_owner),previous_scaled(scaled_search_owner),previous_scale(search_scale),previous_stamp(search_stamp) {
     suppressed_search_owner=suppress?owner:0;
     scaled_search_owner=!suppress && scale!=1?owner:0;
-    search_scale=scale;
+    search_scale=scale; search_stamp=stamp;
   }
   ~SearchScope() {
-    suppressed_search_owner=previous; scaled_search_owner=previous_scaled; search_scale=previous_scale;
+    suppressed_search_owner=previous; scaled_search_owner=previous_scaled; search_scale=previous_scale; search_stamp=previous_stamp;
   }
   SearchScope(const SearchScope&)=delete;
   SearchScope& operator=(const SearchScope&)=delete;
   uint32_t previous,previous_scaled;
   double previous_scale;
+  RouteStamp previous_stamp;
 };
 } // namespace fable2::mouseaim
