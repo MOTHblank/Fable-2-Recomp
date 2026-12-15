@@ -246,6 +246,14 @@ class Fable2App : public rex::ReXApp {
       }
     }
 
+    // The shared-memory cache normally refreshes CPU uploads every frame.
+    // Trust write tracking only on explicit opt-in; preserve SDK overrides.
+    if (!fable2::config::Get().refresh_gpu_memory_each_frame &&
+        rex::cvar::GetFlagSource("clear_memory_page_state") == rex::cvar::Source::kDefault) {
+      if (!rex::cvar::SetFlagByName("clear_memory_page_state", "false"))
+        REXSYS_WARN("[fable2-config] clear_memory_page_state cvar unavailable");
+    }
+
     // Feed the F3 debug overlay with guest FPS (below). The GPU plugin
     // records per-guest-swap frame timing into the shared perf registry
     // (rex::perf, state lives in rexruntime.dll and is shared with the

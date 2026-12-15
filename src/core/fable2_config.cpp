@@ -262,6 +262,11 @@ native_mapped_game_reads = true
 # reduce throughput in highly parallel workloads. Restart to apply.
 # Default: false (leave OS scheduling unchanged). No effect on Linux.
 prefer_performance_cores = false
+
+# Keep refreshing CPU-uploaded GPU memory each frame (SDK clear_memory_page_state).
+# false = experimental reliance on GPU memory write tracking, including physical
+# allocation invalidation. Default: true, preserving existing behavior.
+refresh_gpu_memory_each_frame = true
 )TOML_EOF";
 
 std::string_view TypeName(toml::node_type t) {
@@ -461,6 +466,9 @@ bool Load(const std::filesystem::path& path) {
     values.prefer_performance_cores = Read<bool>(
         perf_table, "perf", "prefer_performance_cores", "boolean",
         values.prefer_performance_cores);
+    values.refresh_gpu_memory_each_frame = Read<bool>(
+        perf_table, "perf", "refresh_gpu_memory_each_frame", "boolean",
+        values.refresh_gpu_memory_each_frame);
   }
 
   g_values = values;

@@ -147,6 +147,8 @@ struct Values {
   bool native_mapped_game_reads = true;
   // Optional Windows hybrid-CPU affinity restriction at startup.
   bool prefer_performance_cores = false;
+  // Retain the per-frame GPU memory refresh safety net until validated.
+  bool refresh_gpu_memory_each_frame = true;
 };
 
 // Load the config from `path`.
