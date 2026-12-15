@@ -5,6 +5,7 @@
 #include "photo_asset_bounds.h"
 #include "world_thread.h"
 #include "mouse_look.h"
+#include <algorithm>
 #include <cstring>
 #include <bit>
 #include <rex/ppc/context.h>

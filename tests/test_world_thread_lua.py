@@ -48,6 +48,22 @@ class WorldThreadLuaTests(unittest.TestCase):
         self.assertIn("s.step_epoch.load() != worldthread::LoadEpoch()", console)
         self.assertIn('body == "__f2 world init failed"', console)
 
+    def test_photo_environment_restored_before_guest_dispatch(self):
+        console = read("src/core/fable2_console.h")
+        script = console.split("inline ScriptResult run_world_script(", 1)[1].split("inline void service_world_thread(", 1)[0]
+        self.assertLess(script.index("RestorePhotoEnvironment"), script.index("f5lua::run_external"))
+        hook = console.split('extern "C" void GameWorldState_Update_821D43D8', 1)[1].split("// The game Lua", 1)[0]
+        self.assertLess(hook.rindex("RestorePhotoEnvironment"), hook.index("__imp__GameWorldState_Update"))
+        f5 = read("src/core/fable2_f5_lua.h").split("inline void poll_world(", 1)[1]
+        self.assertLess(f5.index("g_f5_pending.exchange"), f5.index("before_dispatch(ctx,base)"))
+        self.assertLess(f5.index("before_dispatch(ctx,base)"), f5.index("run_external(ctx, base)"))
+        self.assertEqual(console.count("f5lua::poll_world(ctx, base, &fable2::photomode::RestorePhotoEnvironment)"), 2)
+
+    def test_photo_time_codegen_hints(self):
+        hints = read("fable2_switch_tables.toml")
+        for address in ("8249A790", "822BD510", "8218EB30"):
+            self.assertEqual(hints.count('[functions."0x' + address + '"]'), 1)
+
     def test_load_notification_independent_of_logging(self):
         fit = read("src/core/fable2_fit_window_ui.h").split("inline void OnGamefaceMessage(", 1)[1]
         self.assertLess(fit.index("NotifyLoadComplete"), fit.index("if (!detail::LogLayout())"))
