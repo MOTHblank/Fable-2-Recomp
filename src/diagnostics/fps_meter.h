@@ -142,7 +142,7 @@ extern "C" void MainRenderLoop_82B9CD68(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
-  // F5 (host) -> run the external Lua file (per-frame, responsive).
+  // F5 (host) -> latch a request for the next world update.
   fable2::mnkconfig::SyncLiveSettings();
   fable2::f5lua::poll_f5();
   // The world-update hook services F5 and game Lua, not this render hook.

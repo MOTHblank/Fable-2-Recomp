@@ -1,7 +1,7 @@
 -- console_step.lua: runs one developer-console command. The host writes
 -- console_run.lua (`return <seq>, [==[<command line>]==]`) and then runs this
 -- file with RunScript, on the world thread at the start of a world update. It
--- runs console_cmds.lua with that line and reports "__f2 done <seq>", which the
+-- runs console_cmds.lua with that line and reports "__f2 world done <seq>", which the
 -- host's cprint hook reads. Nothing is left registered with the game (see
 -- console_pump.lua for why).
 
@@ -16,7 +16,10 @@ end
 local ok, seq, line = pcall(f)
 if not ok or type(seq) ~= "number" then return end
 -- Never run the same command twice (e.g. if this file is run again).
-if rawget(_G, "__f2_last") == seq then return end
+if rawget(_G, "__f2_last") == seq then
+  pcall(cprint, "[console] __f2 world done " .. seq)
+  return
+end
 rawset(_G, "__f2_last", seq)
 
 local cmds = loadfile(CMDS)
@@ -26,4 +29,4 @@ if cmds then
 else
   pcall(cprint, "[console] console_cmds.lua not found")
 end
-pcall(cprint, "[console] __f2 done " .. seq)
+pcall(cprint, "[console] __f2 world done " .. seq)

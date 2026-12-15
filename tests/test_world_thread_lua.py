@@ -38,6 +38,14 @@ class WorldThreadLuaTests(unittest.TestCase):
         self.assertIn('rawget(_G, "__f2_last") == seq', read("src/lua/console_step.lua"))
         self.assertIn("st.registered = false", read("src/lua/F5.lua"))
 
+    def test_legacy_replies_cannot_acknowledge_new_requests(self):
+        console = read("src/core/fable2_console.h")
+        self.assertIn('body == "__f2 world ready"', console)
+        self.assertIn('kDone = "__f2 world done "', console)
+        self.assertIn("seq == s.step_inflight.load()", console)
+        self.assertIn("step_wanted.compare_exchange_strong", console)
+        self.assertIn("previous world-thread Lua command has not acknowledged", console)
+
     def test_load_notification_independent_of_logging(self):
         fit = read("src/core/fable2_fit_window_ui.h").split("inline void OnGamefaceMessage(", 1)[1]
         self.assertLess(fit.index("NotifyLoadComplete"), fit.index("if (!detail::LogLayout())"))

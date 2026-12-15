@@ -50,5 +50,5 @@ end
 -- The sequence guard belongs to this Lua state. Do not reset it on retry:
 -- a delayed initializer must never allow an acknowledged command to run twice.
 rawset(_G, "__f2_pump", nil)
-rawset(_G, "__f5_menu_state", nil)
-pcall(cprint, "[console] __f2 ready")
+if ok and n > 0 then rawset(_G, "__f5_menu_state", nil) end
+pcall(cprint, "[console] __f2 world ready")
