@@ -108,6 +108,7 @@ class FreezeSession {
     if (!request_.active || !request_.interactive || request_.expression.Busy()) return false;
     if (!request_.shots.Start(now,request_.deadline,settings)) return false;
     SetMenuOpen(request_.menu,false);
+    request_.shortcut_action=ShortcutAction::None;
     return true;
   }
   bool CancelShot(uint64_t token,uint64_t epoch,Clock::time_point now) {
@@ -241,7 +242,7 @@ class FreezeSession {
       request_.shortcut_action=action==MenuResult::RecordShortcut?ShortcutAction::Record:ShortcutAction::Disable;
       return true;
     }
-    if (action==MenuResult::CancelShot) { request_.shots.Cancel(); return true; }
+    if (action==MenuResult::CancelShot) { request_.shots.Cancel(); request_.shortcut_action=ShortcutAction::None; return true; }
     if (action==MenuResult::Expression) {
       return !request_.shots.Remaining() && request_.expression.Queue(request_.menu.expression,request_.menu.expression_hold_ms,now,request_.deadline);
     }
@@ -249,6 +250,7 @@ class FreezeSession {
       if (request_.expression.Busy()) return false;
       if (!request_.shots.Start(now,request_.deadline,request_.menu.shot)) return false;
       SetMenuOpen(request_.menu,false);
+      request_.shortcut_action=ShortcutAction::None;
     }
     return true;
   }

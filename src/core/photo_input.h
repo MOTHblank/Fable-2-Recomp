@@ -42,6 +42,7 @@ inline bool ConfigurePhotoShortcut(std::string_view name,bool persist=false) {
   const auto mask=ParseShortcut(name);
   if (!mask) return false;
   std::lock_guard lock(photo_shortcut_mutex);
+  if (photo_shortcut.Recording()) photo_record_drain=true;
   photo_shortcut.Configure(*mask); photo_record_generation=0;
   if (persist) SavePhotoShortcutLocked();
   return true;
@@ -149,10 +150,9 @@ inline bool PollPhotoShortcut(bool allowed,uint64_t generation) {
     photo_shortcut.Reset(); photo_record_generation=0;
     return false;
   }
-  const bool recording=photo_shortcut.Recording();
-  const auto old=photo_shortcut.Mask();
+  const auto recorded=photo_shortcut.RecordedCount();
   const bool toggle=photo_shortcut.Poll(true,connected,pad.buttons,Neutral(pad),ShortcutGate::Clock::now());
-  if (recording && old!=photo_shortcut.Mask()) SavePhotoShortcutLocked();
+  if (recorded!=photo_shortcut.RecordedCount()) SavePhotoShortcutLocked();
   return toggle;
 }
 
@@ -194,6 +194,7 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
     SetRawRoute(false);
     return;
   }
+  const bool raw_neutral=Neutral(pad);
   InputGate::Routed route;
   RawMotion mouse{};
   {
@@ -209,7 +210,7 @@ inline void TickPhotoInput(uint64_t generation, uint64_t epoch) {
     std::lock_guard lock(photo_shortcut_mutex);
     if (photo_shortcut.Recording()) return;
     if (photo_record_drain) {
-      if (Neutral(pad)) photo_record_drain=false;
+      if (raw_neutral) photo_record_drain=false;
       return;
     }
     if (photo_shortcut.Mask() && pad.buttons==photo_shortcut.Mask()) return;

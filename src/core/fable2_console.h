@@ -1933,7 +1933,7 @@ inline void poll_photo_key() {
     if (action==pm::ShortcutAction::Record) pm::RecordPhotoShortcut(req.generation);
     else if (action==pm::ShortcutAction::Disable) pm::ConfigurePhotoShortcut("Off",true);
   }
-  const bool controller_edge=pm::PollPhotoShortcut(allowed,req.active && req.interactive ? req.generation : 0);
+  const bool controller_edge=pm::PollPhotoShortcut(allowed,req.active && req.interactive && req.menu.open ? req.generation : 0);
   if (!focused || (!edge && !menu_edge && !shot_edge && !controller_edge)) return;
   if (shot_edge && req.active && req.interactive)
     pm::Freeze().StartShot(req.generation,epoch,now,req.menu.shot);
