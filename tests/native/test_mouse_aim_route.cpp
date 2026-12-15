@@ -76,4 +76,19 @@ int main() {
     { SearchScope inner(20,true); assert(suppressed_search_owner==20 && scaled_search_owner==0); }
     assert(scaled_search_owner==10 && search_scale==2); }
   assert(scaled_search_owner==0 && search_scale==1);
+  Route wheel;
+  wheel.Poll(1,true,true,t); wheel.Cursor(1,10,t);
+  assert(wheel.Poll(1,true,true,t+1ms));
+  wheel.FeedWheel(1,120,t+2ms); // no observed highlight yet
+  assert(wheel.Hop(1,10,true,true,100,t+3ms)==0);
+  wheel.FeedWheel(1,360,t+4ms);
+  assert(wheel.Hop(1,10,true,true,100,t+5ms)==1);
+  assert(wheel.Hop(1,10,true,true,100,t+6ms)==0);
+  assert(wheel.Hop(1,10,false,true,100,t+7ms)==0);
+  assert(wheel.Hop(1,10,true,true,100,t+105ms)==0);
+  wheel.FeedWheel(1,-120,t+106ms);
+  assert(wheel.Hop(1,10,true,true,100,t+107ms)==-1);
+  wheel.FeedWheel(1,120,t+108ms);
+  wheel.Cursor(1,11,t+109ms);
+  assert(wheel.Hop(1,10,true,true,0,t+110ms)==0);
 }

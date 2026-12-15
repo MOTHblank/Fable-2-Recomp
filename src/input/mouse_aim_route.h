@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <mutex>
 #include "mouse_aim_pull.h"
+#include "mouse_aim_wheel.h"
 
 namespace fable2::mouseaim {
 inline constexpr auto kFresh=std::chrono::milliseconds(350);
@@ -30,7 +31,7 @@ class Route {
     if (epoch!=epoch_ || (held_ && !Fresh(poll_,now))) Reset();
     epoch_=epoch; held_=true; poll_=now;
     const bool next=!blocked_ && owner_ && Fresh(tick_,now);
-    if (active_!=next) { pending_={}; pull_.Reset(); }
+    if (active_!=next) { pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; }
     active_=next;
     return active_;
   }
@@ -50,9 +51,9 @@ class Route {
   Motion Cursor(uint64_t epoch,uint32_t owner,Time now) {
     if (!owner || !held_ || epoch!=epoch_ || !Fresh(poll_,now)) { pending_={}; return {}; }
     // Fail closed on multiple observed targeting objects until aim is released.
-    if (owner_ && owner_!=owner) { blocked_=true; pending_={}; pull_.Reset(); return {}; }
+    if (owner_ && owner_!=owner) { blocked_=true; pending_={}; pull_.Reset(); wheel_={}; highlighted_=false; return {}; }
     const bool fresh=owner_ && Fresh(tick_,now);
-    if (!fresh) pull_.Reset();
+    if (!fresh) { pull_.Reset(); wheel_={}; highlighted_=false; }
     owner_=owner; tick_=now;
     const auto p=active_ && fresh && !blocked_?pending_:Motion{};
     pending_={};
@@ -67,6 +68,21 @@ class Route {
     return pull_.Step(slot,target,delta,threshold,enabled,stick_idle,now,magnet_speed,assist);
   }
   void ResetPull() { pull_.Reset(); }
+  void FeedWheel(uint64_t epoch,int32_t amount,Time now) {
+    if (active_ && !blocked_ && highlighted_ && epoch==epoch_ && Fresh(poll_,now) && Fresh(tick_,now))
+      wheel_.Feed(amount,now);
+    else wheel_.Clear();
+  }
+  int Hop(uint64_t epoch,uint32_t owner,bool highlighted,bool allowed,int interval,Time now) {
+    if (!active_ || blocked_ || epoch!=epoch_ || owner!=owner_ || !Fresh(poll_,now) || !Fresh(tick_,now)) {
+      highlighted_=false; wheel_.Clear(); return 0;
+    }
+    highlighted_=highlighted;
+    if (!highlighted || !allowed) { wheel_.Clear(); return 0; }
+    const int step=wheel_.Take(now,interval);
+    if (step) { pull_.Reset(); pending_={}; }
+    return step;
+  }
  private:
   static bool Fresh(Time then,Time now) { return now>=then && now-then<=kFresh; }
   uint64_t epoch_=0;
@@ -75,6 +91,8 @@ class Route {
   Time tick_{},poll_{};
   Motion pending_{};
   HighlightPull pull_{};
+  WheelQueue wheel_{};
+  bool highlighted_=false;
 };
 inline std::mutex route_mutex;
 inline Route route;
@@ -101,6 +119,13 @@ inline PullDecision Pull(uint64_t epoch,uint32_t owner,uint32_t slot,uint32_t ta
   return route.Pull(epoch,owner,slot,target,delta,threshold,enabled,stick_idle,Route::Clock::now(),magnet_speed,assist);
 }
 inline void ResetPull() { std::lock_guard lock(route_mutex); route.ResetPull(); }
+inline void FeedWheel(uint64_t epoch,int32_t amount) {
+  std::lock_guard lock(route_mutex); route.FeedWheel(epoch,amount,Route::Clock::now());
+}
+inline int Hop(uint64_t epoch,uint32_t owner,bool highlighted,bool allowed,int interval) {
+  std::lock_guard lock(route_mutex);
+  return route.Hop(epoch,owner,highlighted,allowed,interval,Route::Clock::now());
+}
 // Only the synchronous cursor invocation may override its own target search.
 inline thread_local uint32_t suppressed_search_owner=0;
 inline thread_local uint32_t scaled_search_owner=0;

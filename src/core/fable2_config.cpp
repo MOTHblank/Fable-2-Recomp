@@ -11,6 +11,7 @@
 // still runs), so a hand edit can never wedge the launch.
 
 #include "fable2_config.h"
+#include <algorithm>
 #include "native_save_snapshots.h"
 
 #include <array>
@@ -132,6 +133,9 @@ mouse_aim_stickiness = 0.1
 mouse_aim_magnet_speed = 0.35
 # Native search radius/size weighting for mouse aim (0.5..8, 1 unchanged).
 mouse_aim_assist = 1.0
+# Wheel up/down hops right/left through native target selection.
+mouse_aim_wheel = true
+mouse_aim_hop_ms = 100 # minimum interval in ms (0..1000)
 
 # Mouse-look sensitivity: guest right-stick units per host mouse pixel.
 # Both native and direct modes use these units; direct mode skips SDK flick
@@ -439,6 +443,8 @@ bool Load(const std::filesystem::path& path) {
     values.mouse_aim_stickiness = Read<double>(input_table,"input","mouse_aim_stickiness","number",values.mouse_aim_stickiness);
     values.mouse_aim_magnet_speed = Read<double>(input_table,"input","mouse_aim_magnet_speed","number",values.mouse_aim_magnet_speed);
     values.mouse_aim_assist = Read<double>(input_table,"input","mouse_aim_assist","number",values.mouse_aim_assist);
+    values.mouse_aim_wheel = Read<bool>(input_table,"input","mouse_aim_wheel","boolean",values.mouse_aim_wheel);
+    values.mouse_aim_hop_ms = static_cast<int32_t>(std::clamp(Read<int64_t>(input_table,"input","mouse_aim_hop_ms","integer",values.mouse_aim_hop_ms),int64_t{0},int64_t{1000}));
     values.mouse_look_scale = static_cast<int32_t>(Read<int64_t>(
         input_table, "input", "mouse_look_scale", "integer",
         values.mouse_look_scale));

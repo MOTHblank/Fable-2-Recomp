@@ -188,3 +188,8 @@ Slow-motion magnetism uses a mapped native idle threshold at 0x82099AE0,
 a packed r4 nudge only on previously unhighlighted, idle-stick cursor ticks,
 and bounded forward-motion correction when no target was picked. Search
 reach and size weight scale only inside the matching cursor invocation.
+
+Wheel hops temporarily supply the native flick flag, direction and age at
++232/+256/+160 for one cursor invocation. Mapped fields are checked before
+writing and only unchanged temporary values are restored after the call.
+The listener uses the pinned SDK's 120-unit detents and is removed at shutdown.

@@ -69,6 +69,8 @@ struct Values {
   double mouse_aim_stickiness = 0.1;
   double mouse_aim_magnet_speed = 0.35;
   double mouse_aim_assist = 1.0;
+  bool mouse_aim_wheel = true;
+  int32_t mouse_aim_hop_ms = 100;
   // Both modes keep the game's right-stick camera pipeline authoritative.
   // Direct mode adds raw deltas to guest user 0's final merged XINPUT_STATE
   // at the XamInputGetState boundary; fallback lets the SDK synthesize it.

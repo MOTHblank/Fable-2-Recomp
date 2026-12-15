@@ -212,3 +212,9 @@ moving-pick nudges; zero disables them. `mouse_aim_assist = 1.0` preserves
 native search weighting, with 0.5–8 available after actual mouse movement.
 Both require experimental direct aim and mouse_aim_release. Fast sweeps
 retain the 150 ms pick hold; nonzero native stick input takes priority.
+
+Wheel target hopping: `mouse_aim_wheel = true` and `mouse_aim_hop_ms = 100`.
+Requires direct aim and mouse release. Scroll up/right, down/left with an
+existing highlight and idle native stick. At most three notches are queued;
+stale scroll expires after one second, and loss of aim clears the queue.
+The listener does not consume SDL wheel events. Native picking remains in charge.
