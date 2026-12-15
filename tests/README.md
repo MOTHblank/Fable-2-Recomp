@@ -40,3 +40,7 @@ It does not exercise guest call semantics or rendering.
 The shadow receiver math test covers UV-only correction, idempotence, reversed
 forward direction, and rejection of nonfinite, degenerate or incompatible
 projections without changing the input matrix.
+
+The frame-capture PNG test compiles the SDK-independent encoder with Clang or
+GCC and decodes its output with Python zlib, checking pixels and CRCs for short,
+exact-limit and multi-block deflate streams. It skips if no compiler is available.
