@@ -240,6 +240,11 @@ faster_render_targets = false
 terrain_tess_cpu = false
 skinning_cpu = false
 
+# Experimental D3D12 GPU frame-start synchronization. Wait for previously
+# submitted work before opening the next guest frame. May reduce flicker
+# but costs throughput when GPU-bound. Default: false. Restart to apply.
+gpu_frame_sync = false
+
 [perf]
 # NtYieldExecution batching for the hot-function overrides (see
 # src/core/hotfunc/hotfunc_yield.h): every Nth guest yield does the real
@@ -452,6 +457,8 @@ bool Load(const std::filesystem::path& path) {
                                         values.terrain_tess_cpu);
     values.skinning_cpu = Read<bool>(patches_table, "patches", "skinning_cpu", "boolean",
                                     values.skinning_cpu);
+    values.gpu_frame_sync = Read<bool>(patches_table, "patches", "gpu_frame_sync", "boolean",
+                                       values.gpu_frame_sync);
   }
   const toml::path perf_path{"perf"};
   const auto perf = root[perf_path];

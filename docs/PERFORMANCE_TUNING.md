@@ -55,3 +55,12 @@ setting. Explicit SDK cvars take precedence. Test video playback and
 dynamic geometry on both backends before using it permanently. Restore true
 if textures, video or geometry become stale. Performance and coherency have
 not been measured on this fork.
+
+## Experimental GPU frame synchronization
+
+Set `gpu_frame_sync = true` under the existing `[patches]` section and
+restart with the default D3D12 plugin. This waits for prior submitted GPU
+work at guest frame opening, targeting flicker from queued rendering.
+Explicit SDK cvars take precedence. Default false; Vulkan is unchanged.
+This is not a frame limiter and can reduce GPU-bound throughput. No
+performance or visual improvement has been verified on this fork.
