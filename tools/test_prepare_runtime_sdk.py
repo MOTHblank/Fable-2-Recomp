@@ -6,7 +6,11 @@ from unittest.mock import patch
 
 from prepare_runtime_sdk import (
     BAKED_RUNTIME_MARKERS,
-    BAKED_SDK_PIN,
+    BAKED_SDK_PINS,
+    BAKED_FOLLOWUP_PINS,
+    GRAPHICS_SDK_PINS,
+    NATIVE_PACING_PINS,
+    NATIVE_IO_PINS,
     missing_baked_runtime_features,
 )
 
@@ -23,7 +27,11 @@ class BakedSdkTests(unittest.TestCase):
 
     @patch("prepare_runtime_sdk.libmspack_mode", return_value="040000")
     def test_complete_integrated_fork(self, _mode):
-        self.assertEqual(len(BAKED_SDK_PIN), 40)
+        self.assertTrue(all(len(pin) == 40 for pin in BAKED_SDK_PINS))
+        pin = "edde8b6a2c519defaeac24ac6d1e6fe9653cddc9"
+        for pins in (BAKED_SDK_PINS, BAKED_FOLLOWUP_PINS, GRAPHICS_SDK_PINS,
+                     NATIVE_PACING_PINS, NATIVE_IO_PINS):
+            self.assertIn(pin, pins)
         self.assertEqual(missing_baked_runtime_features(self.sdk), [])
 
     @patch("prepare_runtime_sdk.libmspack_mode", return_value="040000")
