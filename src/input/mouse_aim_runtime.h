@@ -59,6 +59,26 @@ inline bool Allowed() {
       !photomode::photo_raw_active.load() && !photomode::photo_menu_active.load() &&
       rex::input::mnk::IsMouseLookActive();
 }
+// Keep revision checking and route mutation in the same critical section.
+inline bool PollLive(const Settings& cfg,uint64_t epoch,bool eligible,bool held,
+                     bool& changed,bool mouse_owner,bool* detected) {
+  std::lock_guard lock(route_mutex);
+  changed=false;
+  if (detected) *detected=false;
+  if (cfg.revision!=live_settings.revision || !live_settings.mouse_direct_aim) return false;
+  const auto now=Route::Clock::now();
+  const bool before=route.Active();
+  const bool active=route.Poll(epoch,eligible,held,now,mouse_owner);
+  changed=before!=active;
+  if (detected) *detected=route.Detected(now);
+  return active;
+}
+inline void FeedWheelLive(const Settings& cfg,uint64_t epoch,int32_t amount) {
+  std::lock_guard lock(route_mutex);
+  if (cfg.revision!=live_settings.revision || !live_settings.mouse_direct_aim ||
+      !live_settings.mouse_aim_wheel || !live_settings.mouse_aim_release) return;
+  route.FeedWheel(epoch,amount,Route::Clock::now());
+}
 struct AimFrame {
   RouteStamp stamp{};
   Motion delta{};
@@ -70,10 +90,10 @@ inline AimFrame PlanFrame(uint64_t epoch,uint32_t owner,uint32_t slot,uint32_t t
   std::lock_guard lock(route_mutex);
   const auto now=Route::Clock::now();
   const auto& cfg=live_settings;
-  if (!cfg.mouse_direct_aim) return {};
+  if (!cfg.mouse_direct_aim || epoch!=worldthread::LoadEpoch()) return {};
   const auto raw=route.Cursor(epoch,owner,now);
   const auto stamp=route.Stamp();
-  if (!route.Valid(stamp,now)) return {};
+  if (stamp.epoch!=epoch || stamp.owner!=owner || !route.Valid(stamp,now)) return {};
   const auto delta=CursorDelta(raw,aspect,cfg.mouse_aim_sens,
       cfg.mouse_aim_y_ratio,cfg.mouse_aim_invert_y);
   const int hop=route.Hop(epoch,owner,target!=0,
@@ -88,6 +108,10 @@ inline bool FrameCurrent(RouteStamp stamp) {
   if (!stamp.owner || !Allowed() || stamp.epoch!=worldthread::LoadEpoch()) return false;
   std::lock_guard lock(route_mutex);
   return route.Valid(stamp,Route::Clock::now());
+}
+inline void ResetFramePull(RouteStamp stamp) {
+  std::lock_guard lock(route_mutex);
+  if (route.Valid(stamp,Route::Clock::now())) route.ResetPull();
 }
 using AspectSource=float(*)();
 inline std::atomic<AspectSource> aspect_source{nullptr};

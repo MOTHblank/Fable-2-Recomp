@@ -142,7 +142,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
           ma::counters.release_ok.fetch_add(1,std::memory_order_relaxed);
         else {
           ma::counters.release_failed.fetch_add(1,std::memory_order_relaxed);
-          ma::ResetPull(); decision={};
+          ma::ResetFramePull(stamp); decision={};
         }
       }
       if (epoch==fable2::worldthread::LoadEpoch() && ma::FrameCurrent(stamp) &&
@@ -169,8 +169,8 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
           ma::counters.magnet_nudges.fetch_add(1,std::memory_order_relaxed);
         }
       }
-    } else ma::ResetPull();
-  } else ma::ResetPull();
+    } else ma::ResetFramePull(stamp);
+  }
   {
     ma::SearchScope search(search_owner,suppress,assist,stamp);
     __imp__AimCursorUpdate_827B80B0(ctx,base);
