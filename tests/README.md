@@ -233,3 +233,10 @@ commands without the `f2` prefix. Session changes never save TOML; use the
 launcher for persistent settings. Each edit drops pending aim input. Status
 reports current route, highlight and lifetime counters (wheel attempts, not
 confirmed switches). Direct camera and mouse look must already be enabled.
+
+P2.2 integration validation: aim plans now have a route serial that changes on
+reset, takeover or newer cursor calls. The cursor plan and config are captured
+under one lock; stale decisions and target searches are rejected. Slow nudges
+do not extend fast-sweep suppression. The SDK mouse-look activity query must be
+exported by both rebuilt runtime DLLs. Runtime acceptance still requires a
+real Windows build and a ranged-weapon save; see plans/ranged-aim-acceptance.md.

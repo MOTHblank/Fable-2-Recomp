@@ -109,6 +109,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
   const uint32_t state_ptr = ctx.r4.u32;
 
   rex::input::MnkPollSample sample{};
+  const auto capture_revision=fable2::mouseaim::live_revision.load(std::memory_order_acquire);
   if (user_index==0 && fable2::mouseaim::Enabled()) {
     ScopedMnkSample capture(&sample);
     __imp__ProcessAndProcessAndProcess1013_822B2D60(ctx, base);
@@ -195,13 +196,14 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
     const auto aim_cfg=fable2::mouseaim::GetSettings();
     bool changed=false,detected=false;
     const bool held=(buttons&rex::input::X_INPUT_GAMEPAD_Y)!=0;
-    const bool keyboard_aim=sample.valid && sample.keyboard_present &&
+    const bool valid_sample=sample.valid && capture_revision==aim_cfg.revision;
+    const bool keyboard_aim=valid_sample && sample.keyboard_present &&
         (sample.keyboard_buttons&rex::input::X_INPUT_GAMEPAD_Y)!=0 && !sample.other_active;
     // Detect ranged aiming independently of device ownership. A real pad or
     // injected non-MnK device with meaningful input blocks mouse automation;
     // small analog drift alone does not take over.
     const bool aiming=fable2::mouseaim::Poll(fable2::worldthread::LoadEpoch(),
-        fable2::mouseaim::Allowed() && sample.valid && fable2::mouseaim::Current(aim_cfg),held,changed,keyboard_aim,&detected);
+        fable2::mouseaim::Allowed() && valid_sample && fable2::mouseaim::Current(aim_cfg),held,changed,keyboard_aim,&detected);
     if (changed) fable2::mouselook::request_reset();
     if (detected && sample.keyboard_present && fable2::mouseaim::Current(aim_cfg) &&
         aim_cfg.mouse_aim_suppress_keyboard_sticks) {
@@ -212,7 +214,7 @@ extern "C" void ProcessAndProcessAndProcess1013_822B2D60(
       REX_STORE_U16(state_ptr+kThumbRxOffset,static_cast<uint16_t>(sample.other_rx));
       REX_STORE_U16(state_ptr+kThumbRyOffset,static_cast<uint16_t>(sample.other_ry));
     }
-    if (aiming || (detected && sample.other_active)) {
+    if (aiming || detected) {
       // Prevent raw camera displacement from replaying after aim or takeover.
       fable2::mouselook::request_reset();
       return;

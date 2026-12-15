@@ -28,7 +28,7 @@ class BakedSdkTests(unittest.TestCase):
     @patch("prepare_runtime_sdk.libmspack_mode", return_value="040000")
     def test_complete_integrated_fork(self, _mode):
         self.assertTrue(all(len(pin) == 40 for pin in BAKED_SDK_PINS))
-        pin = "edde8b6a2c519defaeac24ac6d1e6fe9653cddc9"
+        pin = "41c8a21de849edee119606458c81380e535bbb9e"
         for pins in (BAKED_SDK_PINS, BAKED_FOLLOWUP_PINS, GRAPHICS_SDK_PINS,
                      NATIVE_PACING_PINS, NATIVE_IO_PINS):
             self.assertIn(pin, pins)

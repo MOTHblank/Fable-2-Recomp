@@ -109,4 +109,37 @@ int main() {
   assert(ownership.Cursor(1,42,t+9ms).x==0);
   assert(!ownership.Poll(1,true,false,t+10ms,true));
   assert(!ownership.Detected(t+10ms));
+  Route guarded;
+  guarded.Poll(1,true,true,t); guarded.Cursor(1,42,t);
+  guarded.Poll(1,true,true,t+1ms); guarded.Cursor(1,42,t+2ms);
+  auto stamp=guarded.Stamp();
+  assert(guarded.Valid(stamp,t+2ms));
+  guarded.Poll(1,true,true,t+3ms,false);
+  assert(!guarded.Valid(stamp,t+3ms));
+  guarded.Poll(1,true,true,t+4ms,true);
+  guarded.Cursor(1,42,t+5ms);
+  assert(!guarded.Valid(stamp,t+5ms));
+  stamp=guarded.Stamp();
+  guarded.Cursor(1,42,t+6ms);
+  assert(!guarded.Valid(stamp,t+6ms));
+  stamp=guarded.Stamp();
+  guarded.Reset();
+  guarded.Poll(1,true,true,t+7ms); guarded.Cursor(1,42,t+7ms);
+  guarded.Poll(1,true,true,t+8ms);
+  assert(!guarded.Valid(stamp,t+8ms));
+  stamp=guarded.Stamp();
+  assert(guarded.Valid(stamp,t+8ms));
+  guarded.Cursor(1,43,t+9ms);
+  assert(!guarded.Valid(stamp,t+9ms));
+  { SearchScope a(42,true,1,stamp);
+    assert(search_stamp.serial==stamp.serial);
+    { SearchScope b(43,false,2,{}); assert(search_stamp.owner==0); }
+    assert(search_stamp.owner==42); }
+  assert(search_stamp.owner==0);
+  HighlightPull slow;
+  slow.Step(0,0,{},.1,true,true,t,.35,1);
+  d=slow.Step(0,0,{.01f,0},.1,true,true,t+50ms,.35,1);
+  assert(d.magnet && d.suppress);
+  d=slow.Step(0,0,{},.1,true,true,t+60ms,.35,1);
+  assert(!d.magnet && !d.suppress);
 }

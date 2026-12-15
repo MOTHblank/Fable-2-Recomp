@@ -47,7 +47,7 @@ struct GuestFrame {
 // Native reset sequence from AimTargetingReset_827B5F60, as used by #183.
 // Preflight the cursor, target, temporary guest stack and all dispatch slots.
 bool ReleaseHighlight(PPCContext& ctx,uint8_t* base,Memory& mem,uint32_t self,
-                      uint32_t slot,uint32_t target,uint64_t epoch) {
+                      uint32_t slot,uint32_t target,uint64_t epoch,fable2::mouseaim::RouteStamp stamp) {
   namespace ma=fable2::mouseaim;
   constexpr uint32_t kEmptyTag=0x820F1664u;
   auto* worldpos=MappedFunction(base,0x827BB550u);
@@ -58,14 +58,14 @@ bool ReleaseHighlight(PPCContext& ctx,uint8_t* base,Memory& mem,uint32_t self,
       !MappedRange(mem,kEmptyTag,4,false) ||
       REX_LOAD_U32(self+60)!=slot || HighlightedTarget(mem,base,slot)!=target ||
       ctx.r1.u32<0x10040u || (ctx.r1.u32&15) ||
-      epoch!=fable2::worldthread::LoadEpoch() || !ma::Allowed()) return false;
+      epoch!=fable2::worldthread::LoadEpoch() || !ma::FrameCurrent(stamp)) return false;
   const uint32_t sp=ctx.r1.u32-64;
   if (!MappedRange(mem,sp,64,true)) return false;
   GuestFrame frame(ctx,sp,base);
   ctx.r3.u64=target; ctx.r4.u64=0;
   worldpos(ctx,base);
   // Revalidate after the guest call before committing the projected point.
-  if (epoch!=fable2::worldthread::LoadEpoch() || !ma::Allowed() ||
+  if (epoch!=fable2::worldthread::LoadEpoch() || !ma::FrameCurrent(stamp) ||
       fable2::mouselook::memory_ref().load(std::memory_order_acquire)!=&mem ||
       !CursorMapped(mem,self) || !MappedRange(mem,self+128,16,true) ||
       REX_LOAD_U32(self+60)!=slot || HighlightedTarget(mem,base,slot)!=target ||
@@ -99,6 +99,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   if (!ma::Enabled()) { __imp__AimCursorUpdate_827B80B0(ctx,base); return; }
   const uint32_t self=ctx.r3.u32;
   uint32_t search_owner=0;
+  ma::RouteStamp stamp{};
   bool suppress=false,nudged=false;
   double assist=1;
   float nudge_x=0,nudge_y=0,before_x=0,before_y=0;
@@ -109,26 +110,22 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   auto* mem=fable2::mouselook::memory_ref().load(std::memory_order_acquire);
   if (ma::Allowed() && mem && CursorMapped(*mem,self) && REX_LOAD_U8(self+49)) {
     const auto epoch=fable2::worldthread::LoadEpoch();
-    const auto raw=ma::Cursor(epoch,self);
-    const auto cfg=ma::GetSettings();
-    const auto delta=ma::CursorDelta(raw,ma::Aspect(),cfg.mouse_aim_sens,
-                                    cfg.mouse_aim_y_ratio,cfg.mouse_aim_invert_y);
     const uint32_t slot=REX_LOAD_U32(self+60);
-    const uint32_t target=slot && cfg.mouse_aim_release?HighlightedTarget(*mem,base,slot):0;
+    const uint32_t target=slot?HighlightedTarget(*mem,base,slot):0;
     // The native flick branch uses +232 and the packed direction at +256.
     // Never overwrite an existing controller flick/hold or stick movement.
-    const bool hop_allowed=cfg.mouse_aim_release && cfg.mouse_aim_wheel &&
-        StickIdle(ctx.r4.u64) && self<=UINT32_MAX-263u &&
+    const bool hop_allowed=StickIdle(ctx.r4.u64) && self<=UINT32_MAX-263u &&
         MappedRange(*mem,self+160,4,true) && MappedRange(*mem,self+232,3,true) &&
         MappedRange(*mem,self+256,8,true) && !REX_LOAD_U8(self+232) && !REX_LOAD_U8(self+233);
-    const int hop=ma::Hop(epoch,self,target!=0,hop_allowed,cfg.mouse_aim_hop_ms);
-    auto decision=hop?ma::PullDecision{}:ma::Pull(epoch,self,slot,target,delta,cfg.mouse_aim_stickiness,
-                           cfg.mouse_aim_release,StickIdle(ctx.r4.u64),
-                           cfg.mouse_aim_magnet_speed,cfg.mouse_aim_assist);
+    const auto frame=ma::PlanFrame(epoch,self,slot,target,hop_allowed,StickIdle(ctx.r4.u64),ma::Aspect());
+    stamp=frame.stamp;
+    const auto delta=frame.delta;
+    const int hop=frame.hop;
+    auto decision=frame.decision;
     const float x=std::bit_cast<float>(REX_LOAD_U32(self+32));
     const float y=std::bit_cast<float>(REX_LOAD_U32(self+36));
     if (std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=4&&std::abs(y)<=4 &&
-        epoch==fable2::worldthread::LoadEpoch() && ma::Allowed() && ma::Current(cfg)) {
+        epoch==fable2::worldthread::LoadEpoch() && ma::FrameCurrent(stamp)) {
       if (hop && hop_allowed && REX_LOAD_U32(self+60)==slot && HighlightedTarget(*mem,base,slot)==target) {
         saved_dir=REX_LOAD_U64(self+256);
         applied_dir=ma::PackStick(hop>0?1.0f:-1.0f,0);
@@ -141,14 +138,14 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
         ma::counters.hop_attempts.fetch_add(1,std::memory_order_relaxed);
       }
       if (decision.release) {
-        if (ReleaseHighlight(ctx,base,*mem,self,slot,target,epoch))
+        if (ReleaseHighlight(ctx,base,*mem,self,slot,target,epoch,stamp))
           ma::counters.release_ok.fetch_add(1,std::memory_order_relaxed);
         else {
           ma::counters.release_failed.fetch_add(1,std::memory_order_relaxed);
           ma::ResetPull(); decision={};
         }
       }
-      if (epoch==fable2::worldthread::LoadEpoch() && ma::Allowed() && ma::Current(cfg) &&
+      if (epoch==fable2::worldthread::LoadEpoch() && ma::FrameCurrent(stamp) &&
           fable2::mouselook::memory_ref().load(std::memory_order_acquire)==mem &&
           CursorMapped(*mem,self) && !REX_LOAD_U32(self+60)) {
         if (ma::Moving(decision.delta)) {
@@ -175,7 +172,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
     } else ma::ResetPull();
   } else ma::ResetPull();
   {
-    ma::SearchScope search(search_owner,suppress,assist);
+    ma::SearchScope search(search_owner,suppress,assist,stamp);
     __imp__AimCursorUpdate_827B80B0(ctx,base);
   }
   // Restore only fields still carrying our temporary values; preserve a native
@@ -190,7 +187,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
   }
   // A successful pick owns the cursor. Otherwise undo only the small forward
   // displacement contributed by the synthetic stick, not the native clamp.
-  if (nudged && nudge_epoch==fable2::worldthread::LoadEpoch() && ma::Allowed() &&
+  if (nudged && nudge_epoch==fable2::worldthread::LoadEpoch() &&
       fable2::mouselook::memory_ref().load(std::memory_order_acquire)==mem &&
       CursorMapped(*mem,self) && !REX_LOAD_U32(self+60)) {
     const float x=std::bit_cast<float>(REX_LOAD_U32(self+32));
