@@ -20,7 +20,7 @@ bool MappedRange(Memory& mem,uint32_t start,uint32_t bytes,bool write) {
       (!write && access==rex::memory::PageAccess::kReadOnly);
 }
 bool CursorMapped(Memory& mem,uint32_t self) {
-  return !(self&3) && self<=UINT32_MAX-63u && MappedRange(mem,self+32,32,true);
+  return self>=0x10000u && !(self&3) && self<=UINT32_MAX-143u && MappedRange(mem,self+32,32,true);
 }
 uint32_t HighlightedTarget(Memory& mem,uint8_t* base,uint32_t slot) {
   if (!slot || (slot&3) || !MappedRange(mem,slot,8,false)) return 0;
@@ -69,7 +69,7 @@ bool ReleaseHighlight(PPCContext& ctx,uint8_t* base,Memory& mem,uint32_t self,
       fable2::mouselook::memory_ref().load(std::memory_order_acquire)!=&mem ||
       !CursorMapped(mem,self) || !MappedRange(mem,self+128,16,true) ||
       REX_LOAD_U32(self+60)!=slot || HighlightedTarget(mem,base,slot)!=target ||
-      !MappedRange(mem,sp,64,true)) return false;
+      ctx.r1.u32!=sp || !MappedRange(mem,sp,64,true)) return false;
   simde_mm_store_si128(
       (simde__m128i*)REX_RAW_ADDR(self+128),
       simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)ctx.v1.u8),
@@ -105,7 +105,7 @@ extern "C" void AimCursorUpdate_827B80B0(PPCContext& ctx,uint8_t* base) {
     const auto delta=ma::CursorDelta(raw,ma::Aspect(),cfg.mouse_aim_sens,
                                     cfg.mouse_aim_y_ratio,cfg.mouse_aim_invert_y);
     const uint32_t slot=REX_LOAD_U32(self+60);
-    const uint32_t target=slot?HighlightedTarget(*mem,base,slot):0;
+    const uint32_t target=slot && cfg.mouse_aim_release?HighlightedTarget(*mem,base,slot):0;
     auto decision=ma::Pull(epoch,self,slot,target,delta,cfg.mouse_aim_stickiness,
                            cfg.mouse_aim_release,StickIdle(ctx.r4.u64));
     const float x=std::bit_cast<float>(REX_LOAD_U32(self+32));
