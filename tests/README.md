@@ -27,3 +27,8 @@ must cover F5, repeated commands, old-save migration, alt-tab and load cycles.
 
 The main-loop frame-time window test uses synthetic timestamps to check
 five-second reporting, 1% lows, worst intervals, hitches, and clock edges.
+
+The performance-core mask test uses synthetic CPU topologies to verify
+highest-class selection, existing affinity restrictions, uniform CPUs,
+invalid topology and the highest logical CPU bit. It does not exercise
+Windows CPU-set enumeration or process-affinity APIs.
