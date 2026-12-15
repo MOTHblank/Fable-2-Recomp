@@ -52,3 +52,12 @@ update; `photo off` cancels and `photo status` reports request state. It require
 loaded world and verified XEX, is off by default, and does not implement free-camera
 movement or input capture. Test in-game only with a disposable save: verify normal
 updates on exit, expiry, menus and reloads, and Lua command completion while frozen.
+
+Experimental photo camera: after `photo freeze 30`, use
+`photo pose 2 4 1 15 -10 0` (right/forward/up in metres, yaw/pitch/roll in
+degrees, relative to the first render camera), or `photo reset`. The pose is
+applied only inside the accepted camera-only pass, then the original fields are
+restored before returning. Rendering the derived pose, the render-camera flag,
+and guest ABI remain unverified in-game. No persistent camera pointer is used
+for restoration. The native math test covers axes, rotated movement, bounds,
+invalid quaternions, nonfinite inputs and request lifetime.

@@ -28,6 +28,7 @@ REXCVAR_DECLARE(bool, mouse_look);
 
 #include "fable2_config.h"
 #include "shadow_receiver.h"
+#include "photo_camera_math.h"
 #include "mouse_look.h"  // guest camera memory read helpers for diagnostics
 
 // ---------------------------------------------------------------------------
@@ -244,6 +245,7 @@ void fable2_hook_direct_mouse_look(PPCRegister& r31, PPCRegister& r1) {
   float frame_mouse_dx = 0.0f;
   float frame_mouse_dy = 0.0f;
   fable2::mouselook::take_delta(frame_mouse_dx, frame_mouse_dy);
+  if (fable2::photomode::camera_override_in_progress) return;
 
   rex::memory::Memory* mem =
       fable2::mouselook::memory_ref().load(std::memory_order_acquire);

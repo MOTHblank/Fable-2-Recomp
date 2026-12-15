@@ -1,10 +1,11 @@
 // Camera-only branch of upstream #169, adapted to the existing world hook.
-// No camera fields or other persistent guest settings are modified in this slice.
+// Camera pose overrides are scoped to a camera-only update.
 #pragma once
 #include "photo_freeze_session.h"
 #include "world_thread.h"
 #include "mouse_look.h"
 #include <cstring>
+#include <bit>
 #include <rex/ppc/context.h>
 
 namespace fable2::photomode {
@@ -45,6 +46,94 @@ inline bool CameraSubsystem(rex::memory::Memory& mem, uint32_t self, uint32_t& s
 inline void Call(PPCContext& ctx, uint8_t* base, uint32_t addr) {
   REX_CALL_INDIRECT_FUNC(addr);
 }
+// Only camera calls reached through the accepted freeze branch may apply
+// overrides. Nested or unrelated guest camera updates remain untouched.
+inline thread_local uint64_t camera_generation = 0;
+struct CameraPass {
+  explicit CameraPass(uint64_t g) : previous(camera_generation) { camera_generation = g; }
+  ~CameraPass() { camera_generation = previous; }
+  uint64_t previous;
+};
+struct Anchor {
+  uint64_t generation = 0;
+  uint32_t camera = 0;
+  Pose pose{};
+};
+inline thread_local Anchor anchor{};
+
+inline bool Writable(rex::memory::Memory& mem, uint32_t address) {
+  if (address < 0x10000u || (address & 3) || address > UINT32_MAX - 3u) return false;
+  auto* heap = mem.LookupHeap(address);
+  return heap && mem.LookupHeap(address + 3u) == heap &&
+      heap->QueryRangeAccess(address, address + 3u) == rex::memory::PageAccess::kReadWrite;
+}
+inline void WriteWord(rex::memory::Memory& mem, uint32_t address, uint32_t word) {
+  word = __builtin_bswap32(word);
+  std::memcpy(mem.TranslateVirtual<uint8_t*>(address), &word, sizeof(word));
+}
+
+struct ScopedPose {
+  rex::memory::Memory* mem = nullptr;
+  uint32_t camera = 0, vtable = 0;
+  uint64_t epoch = 0;
+  PoseWords saved{};
+  bool applied = false;
+
+  bool Apply(PPCContext& ctx) {
+    if (!camera_generation || camera_override_in_progress || !(ctx.r4.u32 & 0xFF)) return false;
+    epoch = worldthread::LoadEpoch();
+    const auto request = Freeze().Get(epoch, FreezeSession::Clock::now());
+    if (request.generation != camera_generation || !request.active || !request.pose_enabled) return false;
+    camera = ctx.r3.u32;
+    mem = mouselook::memory_ref().load(std::memory_order_acquire);
+    if (!mem || camera > UINT32_MAX - kPoseOffsets.back() ||
+        !ReadWord(*mem, camera, vtable) || vtable < 0x82000000u || vtable >= 0x84000000u) return false;
+    for (size_t i = 0; i < kPoseOffsets.size(); ++i) {
+      const uint32_t addr = camera + kPoseOffsets[i];
+      if (!Writable(*mem, addr) || !ReadWord(*mem, addr, saved[i])) return false;
+    }
+    auto f = [&](size_t i) { return std::bit_cast<float>(saved[i]); };
+    if (anchor.generation != request.generation) {
+      Pose start{{f(2), f(3), f(4)}, {f(9), f(10), f(11), f(12)}};
+      Pose checked{};
+      if (!AdjustPose(start, {}, checked)) return false;
+      anchor = {request.generation, camera, checked};
+    }
+    if (anchor.camera != camera) return false;
+    Pose pose{};
+    if (!AdjustPose(anchor.pose, request.adjustment, pose)) return false;
+    const auto bits = [](float v) { return std::bit_cast<uint32_t>(v); };
+    const auto q = pose.rotation;
+    const PoseWords desired{0,0,bits(pose.eye.x),bits(pose.eye.y),bits(pose.eye.z),
+      bits(q.x),bits(q.y),bits(q.z),bits(q.w),bits(q.x),bits(q.y),bits(q.z),bits(q.w),
+      0,0,bits(1.0f)};
+    camera_override_in_progress = true;
+    applied = true;
+    for (size_t i = 0; i < kPoseOffsets.size(); ++i)
+      WriteWord(*mem, camera + kPoseOffsets[i], desired[i]);
+    return true;
+  }
+
+  ~ScopedPose() {
+    if (!applied) return;
+    // Restore only within the same synchronous invocation, never by retaining
+    // pointers for a later world. Abort restoration if the object is invalidated.
+    uint32_t current = 0;
+    bool safe = worldthread::LoadEpoch() == epoch &&
+        mouselook::memory_ref().load(std::memory_order_acquire) == mem &&
+        ReadWord(*mem, camera, current) && current == vtable;
+    if (safe)
+      for (uint32_t offset : kPoseOffsets)
+        if (!Writable(*mem, camera + offset)) { safe = false; break; }
+    if (safe)
+      for (size_t i = 0; i < kPoseOffsets.size(); ++i)
+        WriteWord(*mem, camera + kPoseOffsets[i], saved[i]);
+    camera_override_in_progress = false;
+  }
+  ScopedPose() = default;
+  ScopedPose(const ScopedPose&) = delete;
+  ScopedPose& operator=(const ScopedPose&) = delete;
+};
 }  // namespace freeze_detail
 
 // Called only by the existing outer world hook, after its Lua service.
@@ -70,7 +159,15 @@ inline bool TryFreezeWorld(PPCContext& ctx, uint8_t* base) {
   if (!Freeze().Accept(request.generation, worldthread::LoadEpoch(),
                        FreezeSession::Clock::now(), self)) return false;
   scratch.r3.u64 = cameras;
+  const freeze_detail::CameraPass pass(request.generation);
   freeze_detail::Call(scratch, base, 0x821B9320u);
   return true;
 }
 }  // namespace fable2::photomode
+
+// One strong camera override, chained with existing generated mid-asm hooks.
+extern "C" void CECCameraUpdateFrame_822A47C0(PPCContext& ctx, uint8_t* base) {
+  fable2::photomode::freeze_detail::ScopedPose pose;
+  pose.Apply(ctx);
+  __imp__CECCameraUpdateFrame_822A47C0(ctx, base);
+}
