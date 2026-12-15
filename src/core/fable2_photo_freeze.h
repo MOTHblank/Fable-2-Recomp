@@ -110,7 +110,7 @@ struct ScopedPose {
       bits(q.x),bits(q.y),bits(q.z),bits(q.w),bits(q.x),bits(q.y),bits(q.z),bits(q.w),
       0,0,bits(1.0f)};
     lens_mask = LensMask(request.lens);
-    auto lens_desired = lens_saved;
+    std::array<uint32_t,16> lens_desired{};
     for (size_t i=0;i<lens_mask.size();++i) {
       if (!lens_mask[i]) continue;
       const uint32_t addr = camera + kLensOffsets[i];

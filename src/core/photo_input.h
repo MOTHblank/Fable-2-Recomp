@@ -54,6 +54,7 @@ inline void SetPhotoFocus(bool focused) {
   }
 }
 inline void SyncPhotoInput() {
+  if (!photo_raw_active.load()) return;
   const auto request = Freeze().Get(worldthread::LoadEpoch(), FreezeSession::Clock::now());
   if (!request.active || !request.interactive || !photo_focused.load()) SetRawRoute(false);
 }

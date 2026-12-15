@@ -22,9 +22,9 @@ inline bool ValidLens(const Lens& l) {
          std::isfinite(l.strength) && l.strength >= 0 && l.strength <= 1;
 }
 inline std::array<float,6> FocusValues(const Lens& l) {
-  const float near = std::max(0.05f,l.focus-l.range*0.5f);
-  const float far = l.focus+l.range*0.5f;
-  return {l.strength,l.strength,std::max(0.01f,near-l.falloff),near,far,far+l.falloff};
+  const float near_focus = std::max(0.05f,l.focus-l.range*0.5f);
+  const float far_focus = l.focus+l.range*0.5f;
+  return {l.strength,l.strength,std::max(0.01f,near_focus-l.falloff),near_focus,far_focus,far_focus+l.falloff};
 }
 inline constexpr std::array<uint32_t,16> kLensOffsets{
   24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84
@@ -34,7 +34,7 @@ inline constexpr std::array<uint32_t,16> kLensOffsets{
 inline std::array<bool,16> LensMask(const Lens& l) {
   std::array<bool,16> mask{};
   if (l.fov != 0) mask[0] = mask[1] = true;
-  if (l.dof == DofMode::Focus) for (size_t i=2;i<mask.size();++i) mask[i]=true;
+  if (l.dof == DofMode::Focus) for (std::size_t i=2;i<mask.size();++i) mask[i]=true;
   if (l.dof == DofMode::Off) mask[2]=mask[3]=mask[8]=mask[9]=true;
   return mask;
 }
