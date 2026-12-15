@@ -6,6 +6,11 @@
 #include "photo_mode_icons.h"
 #include "photo_capture.h"
 #include <functional>
+#include <exception>
+#ifdef _WIN32
+#include <windows.h>
+#include <shellapi.h>
+#endif
 #include <imgui.h>
 #include <rex/ui/imgui_dialog.h>
 #include <rex/cvar.h>
@@ -161,6 +166,14 @@ class PhotoDialog final : public rex::ui::ImGuiDialog {
       ImGui::TextWrapped("F12 / X: capture. Guides and host UI are not included in PNGs.");
       const auto folder=Utf8Path(folder_);
       ImGui::TextWrapped("Photos: %s",folder.c_str());
+#ifdef _WIN32
+      if (ImGui::SmallButton("Open screenshots folder")) {
+        std::error_code ec;
+        std::filesystem::create_directories(folder_,ec);
+        if (ec || reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",folder_.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
+          status_="Could not open screenshots folder";
+      }
+#endif
       if (!status_.empty()) ImGui::TextWrapped("%s",status_.c_str());
       ImGui::TextWrapped("Color filters: D3D12 only (requires typed UAV support).");
     }

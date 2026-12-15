@@ -54,7 +54,7 @@ inline MenuResult EditRow(Menu& m, Adjustment& a, Lens& l, Row row, int directio
     case Row::Interval: m.shot.interval_ms=std::clamp(m.shot.interval_ms+(direction>0?250:-250),500,2000); break;
     case Row::Capture: return MenuResult::Capture;
     case Row::CancelShot: return MenuResult::CancelShot;
-    case Row::Reset: m.shot={}; m.guide=Guide::Off; m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; break;
+    case Row::Reset: m.shot={}; m.guide=Guide::Off; m.grade={}; a = {}; l = {}; m.hide_hud = false; m.hide_world_icons = false; return MenuResult::CancelShot;
     case Row::Fly: m.open = false; m.wait_neutral = true; break;
     case Row::Exit: return MenuResult::Exit;
     default: break;

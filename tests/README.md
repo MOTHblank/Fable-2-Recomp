@@ -133,3 +133,7 @@ Files are written under the configured user-data root's screenshots directory
 creation. Guides are drawn over the host display, not the exact letterboxed
 output rectangle. Screenshot dimensions/stride are validated, PNG CRC tables
 are thread-safe, and Windows uses native wide paths. No SDK changes.
+
+The Windows panel can open the screenshots directory. Opening Explorer may
+end the current photo session on focus loss; an already-started screenshot
+cannot be interrupted, but no further burst frames are scheduled after exit.

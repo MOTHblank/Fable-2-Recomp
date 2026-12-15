@@ -508,5 +508,9 @@ elseif(WIN32)
     endif()
 endif()
 
+if(WIN32)
+    target_link_libraries(fable_2 PRIVATE shell32)
+endif()
+
 # Native zlib-ng for the game's guest inflate paths.
 include(src/core/hotfunc/zlib/native_inflate.cmake)

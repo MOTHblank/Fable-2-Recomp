@@ -18,7 +18,6 @@ class ShotPlan {
     if (remaining_ || in_flight_ || !ValidShot(settings)) return false;
     const auto first=now+std::chrono::milliseconds(250)+std::chrono::seconds(settings.delay_seconds);
     if (first+std::chrono::milliseconds((settings.count-1)*settings.interval_ms)>=deadline) return false;
-    ++serial_; if (!serial_) ++serial_;
     remaining_=settings.count; interval_=std::chrono::milliseconds(settings.interval_ms);
     due_=first; return true;
   }
@@ -26,6 +25,7 @@ class ShotPlan {
   uint64_t Take(Clock::time_point now,Clock::time_point deadline) {
     if (now>=deadline) { Cancel(); return 0; }
     if (!remaining_ || in_flight_ || now<due_) return 0;
+    ++serial_; if (!serial_) ++serial_;
     in_flight_=true; return serial_;
   }
   bool Finish(uint64_t serial,Clock::time_point now,Clock::time_point deadline,bool ok) {

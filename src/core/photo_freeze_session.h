@@ -133,7 +133,6 @@ class FreezeSession {
     if (static_cast<unsigned>(row) >= kRowCount) return false;
     request_.menu.selected = static_cast<unsigned>(row);
     const auto action=EditRow(request_.menu,request_.adjustment,request_.lens,row,direction);
-    if (row==Row::Reset && direction) request_.shots.Cancel();
     return ApplyMenuAction(action,now);
   }
   void Advance(uint64_t token, uint64_t epoch, Clock::time_point now, const Pad& pad, float dt,
